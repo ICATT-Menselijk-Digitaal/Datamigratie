@@ -65,16 +65,8 @@ public class StartMigrationService(
     {
         var concurrencyLimit = Math.Max(1, _migrationOptions.ZaakConcurrencyLimit);
 
-        var mapping = new Mappers
-        {
-            ResultaatMapper = queueItem.ResultaatMapper,
-            StatusMapper = queueItem.StatusMapper,
-            ZaakMapper = queueItem.ZaakMapper,
-            DocumentMapper = queueItem.DocumentMapper,
-            BesluitMapper = queueItem.BesluitMapper,
-            PdfMapper = queueItem.PdfMapper,
-            RolMapper = queueItem.RolMapper
-        };
+        // TODO DATA-247: pick the version per zaak from its selectielijst item (step 4.3)
+        var mapping = queueItem.Versies.Single().Mappers;
 
         var channel = Channel.CreateUnbounded<MigrationRecord>();
 

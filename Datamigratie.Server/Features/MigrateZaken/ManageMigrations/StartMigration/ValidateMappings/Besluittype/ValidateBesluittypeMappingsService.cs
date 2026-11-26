@@ -8,7 +8,7 @@ namespace Datamigratie.Server.Features.MigrateZaken.ManageMigrations.StartMigrat
 
 public interface IValidateBesluittypeMappingsService
 {
-    Task<(bool IsValid, Dictionary<string, Uri> Mappings)> ValidateAndGetBesluittypeMappings(DetZaaktypeDetail detZaaktype);
+    Task<(bool IsValid, Dictionary<string, Uri> Mappings)> ValidateAndGetBesluittypeMappings(DetZaaktypeDetail detZaaktype, Guid zaaktypeVersieMappingId);
 }
 
 public class ValidateBesluittypeMappingsService(
@@ -17,7 +17,7 @@ public class ValidateBesluittypeMappingsService(
 {
     private readonly string _openZaakBaseUrl = openZaakOptions.Value.BaseUrl;
 
-    public async Task<(bool IsValid, Dictionary<string, Uri> Mappings)> ValidateAndGetBesluittypeMappings(DetZaaktypeDetail detZaaktype)
+    public async Task<(bool IsValid, Dictionary<string, Uri> Mappings)> ValidateAndGetBesluittypeMappings(DetZaaktypeDetail detZaaktype, Guid zaaktypeVersieMappingId)
     {
         var detBesluittypen = detZaaktype.Besluiten
             .Select(b => b.Besluittype.Naam)
@@ -29,14 +29,8 @@ public class ValidateBesluittypeMappingsService(
             return (true, new Dictionary<string, Uri>());
         }
 
-        var zaaktypenMapping = await context.Mappings
-            .FirstOrDefaultAsync(m => m.DetZaaktypeId == detZaaktype.FunctioneleIdentificatie);
-
-        if (zaaktypenMapping == null)
-            return (false, new Dictionary<string, Uri>());
-
         var mappings = await context.BesluittypeMappings
-            .Where(bm => bm.ZaaktypeVersieMapping.ZaaktypenMappingId == zaaktypenMapping.Id)
+            .Where(bm => bm.ZaaktypeVersieMappingId == zaaktypeVersieMappingId)
             .ToListAsync();
 
         var mappingDictionary = mappings.ToDictionary(

@@ -6,17 +6,17 @@ namespace Datamigratie.Server.Features.MigrateZaken.ManageMigrations.StartMigrat
 
 public interface IValidateRoltypeMappingsService
 {
-    Task<(bool IsValid, Dictionary<DetRolType, Uri> Mappings)> ValidateAndGetRoltypeMappings(string detZaaktypeId);
+    Task<(bool IsValid, Dictionary<DetRolType, Uri> Mappings)> ValidateAndGetRoltypeMappings(string detZaaktypeId, Guid zaaktypeVersieMappingId);
 }
 
 public class ValidateRoltypeMappingsService(
     DatamigratieDbContext dbContext,
     ILogger<ValidateRoltypeMappingsService> logger) : IValidateRoltypeMappingsService
 {
-    public async Task<(bool IsValid, Dictionary<DetRolType, Uri> Mappings)> ValidateAndGetRoltypeMappings(string detZaaktypeId)
+    public async Task<(bool IsValid, Dictionary<DetRolType, Uri> Mappings)> ValidateAndGetRoltypeMappings(string detZaaktypeId, Guid zaaktypeVersieMappingId)
     {
         var roltypeMappings = await dbContext.RoltypeMappings
-            .Where(m => m.ZaaktypeVersieMapping.ZaaktypenMapping.DetZaaktypeId == detZaaktypeId)
+            .Where(m => m.ZaaktypeVersieMappingId == zaaktypeVersieMappingId)
             .ToListAsync();
 
         var enumValues = new List<(DetRolType DetRol, string? OzRoltypeUrl, bool AlleenPdf)>();

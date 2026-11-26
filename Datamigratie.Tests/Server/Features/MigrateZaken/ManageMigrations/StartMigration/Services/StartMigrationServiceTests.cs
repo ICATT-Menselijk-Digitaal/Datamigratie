@@ -36,17 +36,28 @@ public class StartMigrationServiceTests
         {
             DetZaaktypeId = ZaaktypeId,
             ZakenSelector = selector,
-            ResultaatMapper = new ResultaatMapper(new Dictionary<string, Uri>()),
-            StatusMapper = new StatusMapper(new Dictionary<string, Uri>()),
-            ZaakMapper = new ZaakMapper("000000000", new Uri("https://openzaak.test/catalogi/api/v1/zaaktypen/00000000-0000-0000-0000-000000000000"), new Dictionary<bool, ZaakVertrouwelijkheidaanduiding>(), new OzZaakKenmerk { Kenmerk = "test", Bron = "Datamigratie" }),
-            DocumentMapper = new DocumentMapper(
-                "000000000",
-                new Dictionary<string, DocumentStatus>(),
-                new Dictionary<string, DocumentVertrouwelijkheidaanduiding>(),
-                new Dictionary<string, Uri>()),
-            BesluitMapper = new BesluitMapper("000000000", new Dictionary<string, Uri>()),
-            PdfMapper = new PdfMapper("000000000", new Uri("https://openzaak.test/catalogi/api/v1/informatieobjecttypen/00000000-0000-0000-0000-000000000000")),
-            RolMapper = new([]),
+            Versies =
+            [
+                new ZaaktypeVersieMappers
+                {
+                    SelectielijstJaar = 2020,
+                    OzZaaktypeVersieId = Guid.Empty,
+                    Mappers = new Mappers
+                    {
+                        ResultaatMapper = new ResultaatMapper(new Dictionary<string, Uri>()),
+                        StatusMapper = new StatusMapper(new Dictionary<string, Uri>()),
+                        ZaakMapper = new ZaakMapper("000000000", new Uri("https://openzaak.test/catalogi/api/v1/zaaktypen/00000000-0000-0000-0000-000000000000"), new Dictionary<bool, ZaakVertrouwelijkheidaanduiding>(), new OzZaakKenmerk { Kenmerk = "test", Bron = "Datamigratie" }),
+                        DocumentMapper = new DocumentMapper(
+                            "000000000",
+                            new Dictionary<string, DocumentStatus>(),
+                            new Dictionary<string, DocumentVertrouwelijkheidaanduiding>(),
+                            new Dictionary<string, Uri>()),
+                        BesluitMapper = new BesluitMapper("000000000", new Dictionary<string, Uri>()),
+                        PdfMapper = new PdfMapper("000000000", new Uri("https://openzaak.test/catalogi/api/v1/informatieobjecttypen/00000000-0000-0000-0000-000000000000")),
+                        RolMapper = new([])
+                    }
+                }
+            ]
         };
 
     private static StartMigrationService CreateSut(
