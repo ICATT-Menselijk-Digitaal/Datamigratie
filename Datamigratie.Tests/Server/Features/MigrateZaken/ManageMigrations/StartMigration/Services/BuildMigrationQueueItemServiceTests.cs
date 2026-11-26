@@ -105,6 +105,18 @@ public class BuildMigrationQueueItemServiceTests
     }
 
     [Fact]
+    public async Task ValidateAndBuildAsync_BuildsMappersForEveryVersion_OrderedByYear()
+    {
+        var versie2020 = _context.AddZaaktypenMappingWithVersie(DetZaaktypeId);
+        var versie2017 = _context.AddVersie(versie2020.ZaaktypenMappingId, 2017);
+
+        var queueItem = await CreateService().ValidateAndBuildAsync(DetZaaktypeId, Mock.Of<IZakenSelector>());
+
+        Assert.Equal([2017, 2020], queueItem.Versies.Select(v => v.SelectielijstJaar));
+        Assert.Equal([versie2017.OzZaaktypeVersieId, versie2020.OzZaaktypeVersieId], queueItem.Versies.Select(v => v.OzZaaktypeVersieId));
+    }
+
+    [Fact]
     public async Task ValidateAndBuildAsync_Throws_NamingTheYear_WhenAVersionIsNotFullyMapped()
     {
         var versie2020 = _context.AddZaaktypenMappingWithVersie(DetZaaktypeId);

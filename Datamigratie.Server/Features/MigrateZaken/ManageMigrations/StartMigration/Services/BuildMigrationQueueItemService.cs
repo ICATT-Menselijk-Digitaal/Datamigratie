@@ -75,12 +75,6 @@ public class BuildMigrationQueueItemService(
             });
         }
 
-        // TODO DATA-247: pick the version per zaak from its selectielijst item (step 4.3)
-        if (versieMappers.Count > 1)
-        {
-            throw new InvalidOperationException("Migrating a zaaktype with more than one selectielijst year is not supported yet.");
-        }
-
         return new MigrationQueueItem
         {
             DetZaaktypeId = detZaaktypeId,
