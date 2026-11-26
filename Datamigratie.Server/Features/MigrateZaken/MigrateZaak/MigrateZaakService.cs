@@ -5,7 +5,9 @@ using Datamigratie.Common.Services.Det;
 using Datamigratie.Common.Services.Det.Models;
 using Datamigratie.Common.Services.OpenZaak;
 using Datamigratie.Common.Services.OpenZaak.Models;
+using Datamigratie.Server.Features.MigrateZaken.MigrateZaak.Grondslag;
 using Datamigratie.Server.Features.MigrateZaken.MigrateZaak.Mappers;
+using Datamigratie.Server.Features.MigrateZaken.MigrateZaak.Models;
 using Datamigratie.Server.Features.MigrateZaken.MigrateZaak.Pdf;
 using Polly.CircuitBreaker;
 
@@ -13,7 +15,8 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
 {
     public interface IMigrateZaakService
     {
-        public Task<MigrateZaakResult> MigrateZaak(string zaaknummer, Models.Mappers mapping, CancellationToken token = default);
+        /// <param name="versies">The mappers per zaaktype version; the zaak is migrated with the version of its selectielijst year</param>
+        public Task<MigrateZaakResult> MigrateZaak(string zaaknummer, IReadOnlyList<ZaaktypeVersieMappers> versies, CancellationToken token = default);
     }
 
     public class MigrateZaakService(
@@ -38,7 +41,7 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
 
         private readonly IOpenZaakApiClient _openZaakApiClient = openZaakApiClient;
 
-        public async Task<MigrateZaakResult> MigrateZaak(string zaaknummer, Models.Mappers mapping, CancellationToken token = default)
+        public async Task<MigrateZaakResult> MigrateZaak(string zaaknummer, IReadOnlyList<ZaaktypeVersieMappers> versies, CancellationToken token = default)
         {
             using var activity = ActivitySource.StartActivity("MigrateZaak", ActivityKind.Internal);
             activity?.SetTag("zaak.identificatie", zaaknummer);
@@ -54,6 +57,17 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
             catch (Exception ex)
             {
                 return HandleException(activity, zaaknummer, "De zaak kon niet worden opgehaald uit het bronsysteem.", ex, startTime);
+            }
+
+            Models.Mappers mapping;
+
+            try
+            {
+                mapping = SelectVersie(detZaak, versies).Mappers;
+            }
+            catch (GrondslagException ex)
+            {
+                return HandleException(activity, zaaknummer, ex.Message, ex, startTime);
             }
 
             try
@@ -148,6 +162,20 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
             activity?.SetTag("zaak.besluit.count", besluitCount);
 
             return MigrateZaakResult.Success(createdZaak.Identificatie, "De zaak is aangemaakt in het doelsysteem");
+        }
+
+        /// <summary>
+        /// Picks the zaaktype version of the selectielijst year in the selectielijst item of the zaak.
+        /// </summary>
+        /// <exception cref="GrondslagException">The selectielijst item can't be read, or there is no version for its year</exception>
+        private static ZaaktypeVersieMappers SelectVersie(DetZaak detZaak, IReadOnlyList<ZaaktypeVersieMappers> versies)
+        {
+            var selectielijstItemNaam = detZaak.ArchiveerGegevens?.SelectielijstItemNaam;
+            var item = SelectielijstItemParser.Parse(selectielijstItemNaam);
+
+            return versies.FirstOrDefault(v => v.SelectielijstJaar == item.Jaar)
+                ?? throw new GrondslagException(
+                    $"Selectielijstitem '{selectielijstItemNaam}': het OpenZaak-zaaktype heeft geen versie voor selectielijstjaar {item.Jaar}.");
         }
 
         private static MigrateZaakResult HandleException(Activity? activity, string zaaknummer, string message, Exception exception, long startTime)
