@@ -41,12 +41,12 @@ public class ValidateRoltypeMappingsServiceTests
     }
 
     [Fact]
-    public async Task ValidateAndGetRoltypeMappings_ReturnsInvalid_WhenNoZaaktypenMappingExists()
+    public async Task ValidateAndGetRoltypeMappings_ReturnsInvalid_WhenZaaktypeVersieDoesNotExist()
     {
         await using var context = CreateContext();
         var service = CreateService(context);
 
-        var (isValid, mappings) = await service.ValidateAndGetRoltypeMappings(DetZaaktypeId);
+        var (isValid, mappings) = await service.ValidateAndGetRoltypeMappings(DetZaaktypeId, Guid.NewGuid());
 
         Assert.False(isValid);
         Assert.Empty(mappings);
@@ -56,10 +56,10 @@ public class ValidateRoltypeMappingsServiceTests
     public async Task ValidateAndGetRoltypeMappings_ReturnsInvalid_WhenNoRoltypeMappingsExist()
     {
         await using var context = CreateContext();
-        AddZaaktypenMapping(context);
+        var versie = AddZaaktypenMapping(context);
         var service = CreateService(context);
 
-        var (isValid, mappings) = await service.ValidateAndGetRoltypeMappings(DetZaaktypeId);
+        var (isValid, mappings) = await service.ValidateAndGetRoltypeMappings(DetZaaktypeId, versie.Id);
 
         Assert.False(isValid);
         Assert.Empty(mappings);
@@ -83,7 +83,7 @@ public class ValidateRoltypeMappingsServiceTests
 
         var service = CreateService(context);
 
-        var (isValid, mappings) = await service.ValidateAndGetRoltypeMappings(DetZaaktypeId);
+        var (isValid, mappings) = await service.ValidateAndGetRoltypeMappings(DetZaaktypeId, versie.Id);
 
         Assert.False(isValid);
         Assert.Empty(mappings);
@@ -98,7 +98,7 @@ public class ValidateRoltypeMappingsServiceTests
 
         var service = CreateService(context);
 
-        var (isValid, mappings) = await service.ValidateAndGetRoltypeMappings(DetZaaktypeId);
+        var (isValid, mappings) = await service.ValidateAndGetRoltypeMappings(DetZaaktypeId, versie.Id);
 
         Assert.True(isValid);
         Assert.Equal(MappingConstants.DetRol.Options.Length, mappings.Count);
@@ -113,7 +113,7 @@ public class ValidateRoltypeMappingsServiceTests
 
         var service = CreateService(context);
 
-        var (_, mappings) = await service.ValidateAndGetRoltypeMappings(DetZaaktypeId);
+        var (_, mappings) = await service.ValidateAndGetRoltypeMappings(DetZaaktypeId, versie.Id);
 
         foreach (var rol in Enum.GetValues<DetRolType>())
         {
@@ -140,27 +140,25 @@ public class ValidateRoltypeMappingsServiceTests
 
         var service = CreateService(context);
 
-        var (isValid, result) = await service.ValidateAndGetRoltypeMappings(DetZaaktypeId);
+        var (isValid, result) = await service.ValidateAndGetRoltypeMappings(DetZaaktypeId, versie.Id);
 
         Assert.True(isValid);
         Assert.DoesNotContain(DetRolType.initiator, result.Keys);
     }
 
     [Fact]
-    public async Task ValidateAndGetRoltypeMappings_OnlyConsidersMappingsForCorrectZaaktype()
+    public async Task ValidateAndGetRoltypeMappings_OnlyConsidersMappingsForGivenZaaktypeVersie()
     {
         await using var context = CreateContext();
 
-        // Add a different zaaktype mapping with all rollen filled in
-        var otherVersie = AddZaaktypenMapping(context, "other-zaaktype");
+        // Add the target version without rollen, and another version of the same zaaktype with all rollen filled in
+        var versie = AddZaaktypenMapping(context, DetZaaktypeId);
+        var otherVersie = context.AddVersie(versie.ZaaktypenMappingId, 2017);
         AddAllRoltypeMappings(context, otherVersie.Id);
-
-        // Add the target zaaktype mapping but with no rollen
-        AddZaaktypenMapping(context, DetZaaktypeId);
 
         var service = CreateService(context);
 
-        var (isValid, mappings) = await service.ValidateAndGetRoltypeMappings(DetZaaktypeId);
+        var (isValid, mappings) = await service.ValidateAndGetRoltypeMappings(DetZaaktypeId, versie.Id);
 
         Assert.False(isValid);
         Assert.Empty(mappings);

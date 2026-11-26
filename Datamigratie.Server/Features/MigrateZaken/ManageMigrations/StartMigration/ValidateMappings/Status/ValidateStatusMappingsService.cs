@@ -8,7 +8,7 @@ namespace Datamigratie.Server.Features.MigrateZaken.ManageMigrations.StartMigrat
 
 public interface IValidateStatusMappingsService
 {
-    Task<(bool IsValid, Dictionary<string, Uri> Mappings)> ValidateAndGetStatusMappings(DetZaaktypeDetail detZaaktype);
+    Task<(bool IsValid, Dictionary<string, Uri> Mappings)> ValidateAndGetStatusMappings(DetZaaktypeDetail detZaaktype, Guid zaaktypeVersieMappingId);
 }
 
 public class ValidateStatusMappingsService(
@@ -17,7 +17,7 @@ public class ValidateStatusMappingsService(
 {
     private readonly string _openZaakBaseUrl = openZaakOptions.Value.BaseUrl;
 
-    public async Task<(bool IsValid, Dictionary<string, Uri> Mappings)> ValidateAndGetStatusMappings(DetZaaktypeDetail detZaaktype)
+    public async Task<(bool IsValid, Dictionary<string, Uri> Mappings)> ValidateAndGetStatusMappings(DetZaaktypeDetail detZaaktype, Guid zaaktypeVersieMappingId)
     {
         var detStatuses = detZaaktype.Statussen
             .Select(s => s.Naam)
@@ -30,7 +30,7 @@ public class ValidateStatusMappingsService(
         }
 
         var mappings = await context.StatusMappings
-            .Where(sm => sm.ZaaktypeVersieMapping.ZaaktypenMapping.DetZaaktypeId == detZaaktype.FunctioneleIdentificatie)
+            .Where(sm => sm.ZaaktypeVersieMappingId == zaaktypeVersieMappingId)
             .ToListAsync();
 
         var mappingDictionary = mappings.ToDictionary(

@@ -8,26 +8,17 @@ namespace Datamigratie.Server.Features.MigrateZaken.ManageMigrations.StartMigrat
 
 public interface IValidatePublicatieNiveauMappingsService
 {
-    Task<(bool IsValid, Dictionary<string, DocumentVertrouwelijkheidaanduiding> Mappings)> ValidateAndGetPublicatieNiveauMappings(DetZaaktypeDetail detZaaktype);
+    Task<(bool IsValid, Dictionary<string, DocumentVertrouwelijkheidaanduiding> Mappings)> ValidateAndGetPublicatieNiveauMappings(DetZaaktypeDetail detZaaktype, Guid zaaktypeVersieMappingId);
 }
 
 public class ValidatePublicatieNiveauMappingsService(
     DatamigratieDbContext dbContext,
     ILogger<ValidatePublicatieNiveauMappingsService> logger) : IValidatePublicatieNiveauMappingsService
 {
-    public async Task<(bool IsValid, Dictionary<string, DocumentVertrouwelijkheidaanduiding> Mappings)> ValidateAndGetPublicatieNiveauMappings(DetZaaktypeDetail detZaaktype)
+    public async Task<(bool IsValid, Dictionary<string, DocumentVertrouwelijkheidaanduiding> Mappings)> ValidateAndGetPublicatieNiveauMappings(DetZaaktypeDetail detZaaktype, Guid zaaktypeVersieMappingId)
     {
-        var zaaktypenMapping = await dbContext.Mappings
-            .FirstOrDefaultAsync(m => m.DetZaaktypeId == detZaaktype.FunctioneleIdentificatie);
-
-        if (zaaktypenMapping == null)
-        {
-            logger.LogWarning("No zaaktype mapping found for zaaktype {DetZaaktypeFunctioneleIdentificatie}", detZaaktype.FunctioneleIdentificatie);
-            return (false, new Dictionary<string, DocumentVertrouwelijkheidaanduiding>());
-        }
-
         var publicatieNiveauMappings = await dbContext.PublicatieNiveauMappings
-            .Where(m => m.ZaaktypeVersieMapping.ZaaktypenMappingId == zaaktypenMapping.Id)
+            .Where(m => m.ZaaktypeVersieMappingId == zaaktypeVersieMappingId)
             .ToListAsync();
 
         var missingPublicatieNiveaus = MappingConstants.PublicatieNiveau.Options

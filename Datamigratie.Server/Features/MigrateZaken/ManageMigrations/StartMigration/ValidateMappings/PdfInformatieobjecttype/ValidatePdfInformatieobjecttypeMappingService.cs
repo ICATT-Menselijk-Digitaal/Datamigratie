@@ -8,7 +8,7 @@ namespace Datamigratie.Server.Features.MigrateZaken.ManageMigrations.StartMigrat
 
 public interface IValidatePdfInformatieobjecttypeMappingService
 {
-    Task<(bool IsValid, Uri? OzInformatieobjecttypeUri)> ValidateAndGetPdfInformatieobjecttypeMapping(DetZaaktypeDetail detZaaktype);
+    Task<(bool IsValid, Uri? OzInformatieobjecttypeUri)> ValidateAndGetPdfInformatieobjecttypeMapping(DetZaaktypeDetail detZaaktype, Guid zaaktypeVersieMappingId);
 }
 
 public class ValidatePdfInformatieobjecttypeMappingService(
@@ -17,10 +17,10 @@ public class ValidatePdfInformatieobjecttypeMappingService(
 {
     private readonly string _openZaakBaseUrl = openZaakOptions.Value.BaseUrl;
 
-    public async Task<(bool IsValid, Uri? OzInformatieobjecttypeUri)> ValidateAndGetPdfInformatieobjecttypeMapping(DetZaaktypeDetail detZaaktype)
+    public async Task<(bool IsValid, Uri? OzInformatieobjecttypeUri)> ValidateAndGetPdfInformatieobjecttypeMapping(DetZaaktypeDetail detZaaktype, Guid zaaktypeVersieMappingId)
     {
         var mapping = await context.PdfInformatieobjecttypeMappings
-            .Where(m => m.ZaaktypeVersieMapping.ZaaktypenMapping.DetZaaktypeId == detZaaktype.FunctioneleIdentificatie)
+            .Where(m => m.ZaaktypeVersieMappingId == zaaktypeVersieMappingId)
             .FirstOrDefaultAsync();
 
         return mapping is null

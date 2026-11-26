@@ -5,6 +5,7 @@ using Datamigratie.Common.Services.Det;
 using Datamigratie.Common.Services.Det.Models;
 using Datamigratie.Common.Services.OpenZaak.Models;
 using Datamigratie.Data;
+using Datamigratie.Data.Entities;
 using Datamigratie.Server.Features.MigrateZaken.ManageMigrations.StartMigration.Queues.Items;
 using Datamigratie.Server.Features.MigrateZaken.ManageMigrations.StartMigration.ValidateMappings.Besluittype;
 using Datamigratie.Server.Features.MigrateZaken.ManageMigrations.StartMigration.ValidateMappings.Documentstatus;
@@ -16,6 +17,7 @@ using Datamigratie.Server.Features.MigrateZaken.ManageMigrations.StartMigration.
 using Datamigratie.Server.Features.MigrateZaken.ManageMigrations.StartMigration.ValidateMappings.Status;
 using Datamigratie.Server.Features.MigrateZaken.ManageMigrations.StartMigration.ValidateMappings.Vertrouwelijkheid;
 using Datamigratie.Server.Features.MigrateZaken.MigrateZaak.Mappers;
+using Datamigratie.Server.Features.MigrateZaken.MigrateZaak.Models;
 using Datamigratie.Server.Helpers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -47,56 +49,69 @@ public class BuildMigrationQueueItemService(
         var detZaaktype = await detApiClient.GetZaaktypeDetail(detZaaktypeId)
             ?? throw new InvalidOperationException($"DET Zaaktype '{detZaaktypeId}' not found.");
 
-        var ozZaaktypeId = await GetOzZaaktypeVersieIdAsync(detZaaktype);
+        var versies = await dbContext.ZaaktypeVersieMappings
+            .Where(v => v.ZaaktypenMapping.DetZaaktypeId == detZaaktype.FunctioneleIdentificatie)
+            .OrderBy(v => v.SelectielijstJaar)
+            .ToListAsync();
+
+        if (versies.Count == 0)
+        {
+            throw new InvalidOperationException("No zaaktype mapping found. Please configure the zaaktype mapping first.");
+        }
 
         var rsin = await GetRsinAsync();
-        var ozZaaktypeUrl = new Uri($"{_openZaakBaseUrl}catalogi/api/v1/zaaktypen/{ozZaaktypeId}");
-        var statusMapper = new StatusMapper(await GetStatusMappingsAsync(detZaaktype));
-        var resultaatMapper = new ResultaatMapper(await GetResultaattypeMappingsAsync(detZaaktype));
-        var zaakMapper = new ZaakMapper(rsin, ozZaaktypeUrl, await GetVertrouwelijkheidMappingsAsync(detZaaktype), CreateDatamigratieKenmerk(detZaaktype.FunctioneleIdentificatie));
-        var documentMapper = new DocumentMapper(
-            rsin,
-            await GetDocumentstatusMappingsAsync(),
-            await GetPublicatieNiveauMappingsAsync(detZaaktype),
-            await GetDocumenttypeMappingsAsync(detZaaktype));
-        var besluitMapper = new BesluitMapper(rsin, await GetBesluittypeMappingsAsync(detZaaktype));
-        var pdfInformatieobjecttypeUri = await GetPdfInformatieobjecttypeUriAsync(detZaaktype);
-        var pdfMapper = new PdfMapper(rsin, pdfInformatieobjecttypeUri);
-        var rolMapper = new RolMapper(await GetRoltypeMappingsAsync(detZaaktypeId));
+        var documentstatusMappings = await GetDocumentstatusMappingsAsync();
+        var kenmerk = CreateDatamigratieKenmerk(detZaaktype.FunctioneleIdentificatie);
+
+        // Every version must be fully mapped before the migration can start
+        var versieMappers = new List<ZaaktypeVersieMappers>();
+        foreach (var versie in versies)
+        {
+            versieMappers.Add(new ZaaktypeVersieMappers
+            {
+                SelectielijstJaar = versie.SelectielijstJaar,
+                OzZaaktypeVersieId = versie.OzZaaktypeVersieId,
+                Mappers = await BuildMappersAsync(detZaaktype, versie, rsin, documentstatusMappings, kenmerk)
+            });
+        }
+
+        // TODO DATA-247: pick the version per zaak from its selectielijst item (step 4.3)
+        if (versieMappers.Count > 1)
+        {
+            throw new InvalidOperationException("Migrating a zaaktype with more than one selectielijst year is not supported yet.");
+        }
 
         return new MigrationQueueItem
         {
             DetZaaktypeId = detZaaktypeId,
             ZakenSelector = zakenSelector,
-            ResultaatMapper = resultaatMapper,
-            StatusMapper = statusMapper,
-            ZaakMapper = zaakMapper,
-            DocumentMapper = documentMapper,
-            BesluitMapper = besluitMapper,
-            PdfMapper = pdfMapper,
-            RolMapper = rolMapper
+            Versies = versieMappers
         };
     }
 
-    private async Task<Guid> GetOzZaaktypeVersieIdAsync(DetZaaktypeDetail detZaaktype)
+    private async Task<Mappers> BuildMappersAsync(
+        DetZaaktypeDetail detZaaktype,
+        ZaaktypeVersieMapping versie,
+        string rsin,
+        Dictionary<string, DocumentStatus> documentstatusMappings,
+        OzZaakKenmerk kenmerk)
     {
-        var versieIds = await dbContext.ZaaktypeVersieMappings
-            .Where(v => v.ZaaktypenMapping.DetZaaktypeId == detZaaktype.FunctioneleIdentificatie)
-            .Select(v => v.OzZaaktypeVersieId)
-            .ToListAsync();
+        var ozZaaktypeUrl = new Uri($"{_openZaakBaseUrl}catalogi/api/v1/zaaktypen/{versie.OzZaaktypeVersieId}");
 
-        if (versieIds.Count == 0)
+        return new Mappers
         {
-            throw new InvalidOperationException("No zaaktype mapping found. Please configure the zaaktype mapping first.");
-        }
-
-        // TODO DATA-247: pick the version per zaak from its selectielijst item (step 4)
-        if (versieIds.Count > 1)
-        {
-            throw new InvalidOperationException("Migrating a zaaktype with more than one selectielijst year is not supported yet.");
-        }
-
-        return versieIds[0];
+            StatusMapper = new StatusMapper(await GetStatusMappingsAsync(detZaaktype, versie)),
+            ResultaatMapper = new ResultaatMapper(await GetResultaattypeMappingsAsync(detZaaktype, versie)),
+            ZaakMapper = new ZaakMapper(rsin, ozZaaktypeUrl, await GetVertrouwelijkheidMappingsAsync(detZaaktype, versie), kenmerk),
+            DocumentMapper = new DocumentMapper(
+                rsin,
+                documentstatusMappings,
+                await GetPublicatieNiveauMappingsAsync(detZaaktype, versie),
+                await GetDocumenttypeMappingsAsync(detZaaktype, versie)),
+            BesluitMapper = new BesluitMapper(rsin, await GetBesluittypeMappingsAsync(detZaaktype, versie)),
+            PdfMapper = new PdfMapper(rsin, await GetPdfInformatieobjecttypeUriAsync(detZaaktype, versie)),
+            RolMapper = new RolMapper(await GetRoltypeMappingsAsync(detZaaktype.FunctioneleIdentificatie, versie))
+        };
     }
 
     private async Task<string> GetRsinAsync()
@@ -111,18 +126,18 @@ public class BuildMigrationQueueItemService(
         return rsin;
     }
 
-    private async Task<Dictionary<string, Uri>> GetStatusMappingsAsync(DetZaaktypeDetail detZaaktype)
+    private async Task<Dictionary<string, Uri>> GetStatusMappingsAsync(DetZaaktypeDetail detZaaktype, ZaaktypeVersieMapping versie)
     {
-        var (isValid, mappings) = await validateStatusMappingsService.ValidateAndGetStatusMappings(detZaaktype);
+        var (isValid, mappings) = await validateStatusMappingsService.ValidateAndGetStatusMappings(detZaaktype, versie.Id);
         return isValid ? mappings
-            : throw new InvalidOperationException("Not all DET statuses have been mapped to OZ statuses. Please configure status mappings first.");
+            : throw new InvalidOperationException($"Not all DET statuses have been mapped to OZ statuses for selectielijst year {versie.SelectielijstJaar}. Please configure status mappings first.");
     }
 
-    private async Task<Dictionary<string, Uri>> GetResultaattypeMappingsAsync(DetZaaktypeDetail detZaaktype)
+    private async Task<Dictionary<string, Uri>> GetResultaattypeMappingsAsync(DetZaaktypeDetail detZaaktype, ZaaktypeVersieMapping versie)
     {
-        var (isValid, mappings) = await validateResultaattypeMappingsService.ValidateAndGetResultaattypeMappings(detZaaktype);
+        var (isValid, mappings) = await validateResultaattypeMappingsService.ValidateAndGetResultaattypeMappings(detZaaktype, versie.Id);
         return isValid ? mappings
-            : throw new InvalidOperationException("Not all DET Resultaattypen have been mapped to OZ resultaattypen. Please configure resultaattypen mappings first.");
+            : throw new InvalidOperationException($"Not all DET Resultaattypen have been mapped to OZ resultaattypen for selectielijst year {versie.SelectielijstJaar}. Please configure resultaattypen mappings first.");
     }
 
     private async Task<Dictionary<string, DocumentStatus>> GetDocumentstatusMappingsAsync()
@@ -132,46 +147,46 @@ public class BuildMigrationQueueItemService(
             : throw new InvalidOperationException("Not all DET document statuses have been mapped to OZ document statuses. Please configure document status mappings first.");
     }
 
-    private async Task<Dictionary<string, DocumentVertrouwelijkheidaanduiding>> GetPublicatieNiveauMappingsAsync(DetZaaktypeDetail detZaaktype)
+    private async Task<Dictionary<string, DocumentVertrouwelijkheidaanduiding>> GetPublicatieNiveauMappingsAsync(DetZaaktypeDetail detZaaktype, ZaaktypeVersieMapping versie)
     {
-        var (isValid, mappings) = await validatePublicatieNiveauMappingsService.ValidateAndGetPublicatieNiveauMappings(detZaaktype);
+        var (isValid, mappings) = await validatePublicatieNiveauMappingsService.ValidateAndGetPublicatieNiveauMappings(detZaaktype, versie.Id);
         return isValid ? mappings
-            : throw new InvalidOperationException("Not all publicatieniveaus have been mapped. Please configure publicatieniveau mappings first.");
+            : throw new InvalidOperationException($"Not all publicatieniveaus have been mapped for selectielijst year {versie.SelectielijstJaar}. Please configure publicatieniveau mappings first.");
     }
 
-    private async Task<Dictionary<string, Uri>> GetDocumenttypeMappingsAsync(DetZaaktypeDetail detZaaktype)
+    private async Task<Dictionary<string, Uri>> GetDocumenttypeMappingsAsync(DetZaaktypeDetail detZaaktype, ZaaktypeVersieMapping versie)
     {
-        var (isValid, mappings) = await validateDocumenttypeMappingsService.ValidateAndGetDocumenttypeMappings(detZaaktype);
+        var (isValid, mappings) = await validateDocumenttypeMappingsService.ValidateAndGetDocumenttypeMappings(detZaaktype, versie.Id);
         return isValid ? mappings
-            : throw new InvalidOperationException("Not all documenttypes have been mapped. Please configure documenttype mappings first.");
+            : throw new InvalidOperationException($"Not all documenttypes have been mapped for selectielijst year {versie.SelectielijstJaar}. Please configure documenttype mappings first.");
     }
 
-    private async Task<Dictionary<bool, ZaakVertrouwelijkheidaanduiding>> GetVertrouwelijkheidMappingsAsync(DetZaaktypeDetail detZaaktype)
+    private async Task<Dictionary<bool, ZaakVertrouwelijkheidaanduiding>> GetVertrouwelijkheidMappingsAsync(DetZaaktypeDetail detZaaktype, ZaaktypeVersieMapping versie)
     {
-        var (isValid, mappings) = await validateVertrouwelijkheidMappingsService.ValidateAndGetVertrouwelijkheidMappings(detZaaktype);
+        var (isValid, mappings) = await validateVertrouwelijkheidMappingsService.ValidateAndGetVertrouwelijkheidMappings(detZaaktype, versie.Id);
         return isValid ? mappings
-            : throw new InvalidOperationException("Not all vertrouwelijkheid values have been mapped. Please configure vertrouwelijkheid mappings first.");
+            : throw new InvalidOperationException($"Not all vertrouwelijkheid values have been mapped for selectielijst year {versie.SelectielijstJaar}. Please configure vertrouwelijkheid mappings first.");
     }
 
-    private async Task<Dictionary<string, Uri>> GetBesluittypeMappingsAsync(DetZaaktypeDetail detZaaktype)
+    private async Task<Dictionary<string, Uri>> GetBesluittypeMappingsAsync(DetZaaktypeDetail detZaaktype, ZaaktypeVersieMapping versie)
     {
-        var (isValid, mappings) = await validateBesluittypeMappingsService.ValidateAndGetBesluittypeMappings(detZaaktype);
+        var (isValid, mappings) = await validateBesluittypeMappingsService.ValidateAndGetBesluittypeMappings(detZaaktype, versie.Id);
         return isValid ? mappings
-            : throw new InvalidOperationException("Not all DET besluittypen have been mapped to OZ besluittypen. Please configure besluittype mappings first.");
+            : throw new InvalidOperationException($"Not all DET besluittypen have been mapped to OZ besluittypen for selectielijst year {versie.SelectielijstJaar}. Please configure besluittype mappings first.");
     }
 
-    private async Task<Uri> GetPdfInformatieobjecttypeUriAsync(DetZaaktypeDetail detZaaktype)
+    private async Task<Uri> GetPdfInformatieobjecttypeUriAsync(DetZaaktypeDetail detZaaktype, ZaaktypeVersieMapping versie)
     {
-        var (isValid, url) = await validatePdfInformatieobjecttypeMappingService.ValidateAndGetPdfInformatieobjecttypeMapping(detZaaktype);
+        var (isValid, url) = await validatePdfInformatieobjecttypeMappingService.ValidateAndGetPdfInformatieobjecttypeMapping(detZaaktype, versie.Id);
         return isValid && url is not null ? url
-            : throw new InvalidOperationException("No informatieobjecttype has been configured for the generated PDF. Please configure the PDF informatieobjecttype mapping first.");
+            : throw new InvalidOperationException($"No informatieobjecttype has been configured for the generated PDF for selectielijst year {versie.SelectielijstJaar}. Please configure the PDF informatieobjecttype mapping first.");
     }
 
-    private async Task<Dictionary<DetRolType, Uri>> GetRoltypeMappingsAsync(string detZaaktypeId)
+    private async Task<Dictionary<DetRolType, Uri>> GetRoltypeMappingsAsync(string detZaaktypeId, ZaaktypeVersieMapping versie)
     {
-        var (isValid, mappings) = await validateRoltypeMappingsService.ValidateAndGetRoltypeMappings(detZaaktypeId);
+        var (isValid, mappings) = await validateRoltypeMappingsService.ValidateAndGetRoltypeMappings(detZaaktypeId, versie.Id);
         return isValid ? mappings
-            : throw new InvalidOperationException("Not all DET rollen have been mapped to OZ roltypen. Please configure roltype mappings first.");
+            : throw new InvalidOperationException($"Not all DET rollen have been mapped to OZ roltypen for selectielijst year {versie.SelectielijstJaar}. Please configure roltype mappings first.");
     }
 
     /// <summary>
