@@ -209,6 +209,12 @@ public record ArchiveerGegevens
 
     [JsonPropertyName("beperkingOpenbaarheidReden")]
     public string? BeperkingOpenbaarheidReden { get; init; }
+
+    /// <summary>
+    /// Selectielijst item of the zaak, e.g. "6.1 2017 Ingewilligd". The migration picks the OZ zaaktype version by its year.
+    /// </summary>
+    [JsonPropertyName("selectielijstItemNaam")]
+    public string? SelectielijstItemNaam { get; init; }
 }
 
 public record Geolocatie
