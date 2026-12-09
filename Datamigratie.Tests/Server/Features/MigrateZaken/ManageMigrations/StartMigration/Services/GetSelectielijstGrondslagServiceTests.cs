@@ -77,6 +77,30 @@ public class GetSelectielijstGrondslagServiceTests
     }
 
     [Fact]
+    public async Task GetAsync_Throws_WhenTheVersionDoesNotExist()
+    {
+        _openZaak.Setup(c => c.GetZaaktype(VersieId)).ReturnsAsync((OzZaaktype?)null);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => CreateService().GetAsync(VersieId, 2020, Mappings()));
+
+        Assert.Contains(VersieId.ToString(), exception.Message);
+        Assert.Contains("selectielijst year 2020", exception.Message);
+    }
+
+    [Fact]
+    public async Task GetAsync_Throws_WhenAMappedResultaattypeHasNoSelectielijstklasse()
+    {
+        _openZaak.Setup(c => c.GetResultaattypenForZaaktype(new Uri($"{Catalogi}/zaaktypen/{VersieId}")))
+            .ReturnsAsync([Resultaattype(Resultaattype1Id, "")]);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => CreateService().GetAsync(VersieId, 2020, Mappings(("Ingewilligd", Resultaattype1Id))));
+
+        Assert.Contains("has no selectielijstklasse", exception.Message);
+        Assert.Contains("selectielijst year 2020", exception.Message);
+    }
+
+    [Fact]
     public async Task GetAsync_Throws_WhenTheVersionHasNoProcestype()
     {
         SetupZaaktype(null);
