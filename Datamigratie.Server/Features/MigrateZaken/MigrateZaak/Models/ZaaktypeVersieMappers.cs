@@ -1,3 +1,5 @@
+using Datamigratie.Server.Features.MigrateZaken.MigrateZaak.Grondslag;
+
 namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak.Models
 {
     /// <summary>
@@ -10,5 +12,7 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak.Models
         public required Guid OzZaaktypeVersieId { get; init; }
 
         public required Mappers Mappers { get; init; }
+
+        public required SelectielijstGrondslag Grondslag { get; init; }
     }
 }

@@ -41,6 +41,7 @@ public class BuildMigrationQueueItemService(
     IValidateBesluittypeMappingsService validateBesluittypeMappingsService,
     IValidatePdfInformatieobjecttypeMappingService validatePdfInformatieobjecttypeMappingService,
     IValidateRoltypeMappingsService validateRoltypeMappingsService,
+    IGetSelectielijstGrondslagService getSelectielijstGrondslagService,
     IOptions<OpenZaakApiOptions> openZaakOptions) : IBuildMigrationQueueItemService
 {
     private readonly string _openZaakBaseUrl = openZaakOptions.Value.BaseUrl;
@@ -67,11 +68,14 @@ public class BuildMigrationQueueItemService(
         var versieMappers = new List<ZaaktypeVersieMappers>();
         foreach (var versie in versies)
         {
+            var resultaattypeMappings = await GetResultaattypeMappingsAsync(detZaaktype, versie);
+
             versieMappers.Add(new ZaaktypeVersieMappers
             {
                 SelectielijstJaar = versie.SelectielijstJaar,
                 OzZaaktypeVersieId = versie.OzZaaktypeVersieId,
-                Mappers = await BuildMappersAsync(detZaaktype, versie, rsin, documentstatusMappings, kenmerk)
+                Mappers = await BuildMappersAsync(detZaaktype, versie, resultaattypeMappings, rsin, documentstatusMappings, kenmerk),
+                Grondslag = await getSelectielijstGrondslagService.GetAsync(versie.OzZaaktypeVersieId, versie.SelectielijstJaar, resultaattypeMappings)
             });
         }
 
@@ -86,6 +90,7 @@ public class BuildMigrationQueueItemService(
     private async Task<Mappers> BuildMappersAsync(
         DetZaaktypeDetail detZaaktype,
         ZaaktypeVersieMapping versie,
+        Dictionary<string, Uri> resultaattypeMappings,
         string rsin,
         Dictionary<string, DocumentStatus> documentstatusMappings,
         OzZaakKenmerk kenmerk)
@@ -95,7 +100,7 @@ public class BuildMigrationQueueItemService(
         return new Mappers
         {
             StatusMapper = new StatusMapper(await GetStatusMappingsAsync(detZaaktype, versie)),
-            ResultaatMapper = new ResultaatMapper(await GetResultaattypeMappingsAsync(detZaaktype, versie)),
+            ResultaatMapper = new ResultaatMapper(resultaattypeMappings),
             ZaakMapper = new ZaakMapper(rsin, ozZaaktypeUrl, await GetVertrouwelijkheidMappingsAsync(detZaaktype, versie), kenmerk),
             DocumentMapper = new DocumentMapper(
                 rsin,

@@ -165,17 +165,54 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
         }
 
         /// <summary>
-        /// Picks the zaaktype version of the selectielijst year in the selectielijst item of the zaak.
+        /// Picks the zaaktype version of the selectielijst year in the selectielijst item of the zaak,
+        /// and checks that the item matches the procestype and the selectielijstklasse of that version.
         /// </summary>
-        /// <exception cref="GrondslagException">The selectielijst item can't be read, or there is no version for its year</exception>
+        /// <exception cref="GrondslagException">The selectielijst item can't be read, there is no version for its year, or it doesn't match the version</exception>
         private static ZaaktypeVersieMappers SelectVersie(DetZaak detZaak, IReadOnlyList<ZaaktypeVersieMappers> versies)
         {
             var selectielijstItemNaam = detZaak.ArchiveerGegevens?.SelectielijstItemNaam;
             var item = SelectielijstItemParser.Parse(selectielijstItemNaam);
 
-            return versies.FirstOrDefault(v => v.SelectielijstJaar == item.Jaar)
+            var versie = versies.FirstOrDefault(v => v.SelectielijstJaar == item.Jaar)
                 ?? throw new GrondslagException(
                     $"Selectielijstitem '{selectielijstItemNaam}': het OpenZaak-zaaktype heeft geen versie voor selectielijstjaar {item.Jaar}.");
+
+            CheckGrondslag(detZaak, selectielijstItemNaam!, item, versie.Grondslag);
+
+            return versie;
+        }
+
+        /// <summary>
+        /// OpenZaak derives the archive data of a zaak from the selectielijstklasse of its resultaattype,
+        /// so the mapped resultaattype must have the selectielijstklasse of the selectielijst item.
+        /// </summary>
+        private static void CheckGrondslag(DetZaak detZaak, string selectielijstItemNaam, SelectielijstItem item, SelectielijstGrondslag grondslag)
+        {
+            if (item.Domein != grondslag.ProcestypeNummer)
+            {
+                throw new GrondslagException(
+                    $"Selectielijstitem '{selectielijstItemNaam}': domein {item.Domein} past niet bij procestype {grondslag.ProcestypeNummer} van het OpenZaak-zaaktype voor selectielijstjaar {item.Jaar}.");
+            }
+
+            // only closed zaken are migrated, so a zaak without resultaat is an error in the source data
+            if (detZaak.Resultaat == null)
+            {
+                throw new GrondslagException(
+                    $"Selectielijstitem '{selectielijstItemNaam}': de zaak heeft geen resultaat, dus de selectielijstklasse kan niet worden gecontroleerd.");
+            }
+
+            if (!grondslag.SelectielijstklassePerDetResultaat.TryGetValue(detZaak.Resultaat.Naam, out var selectielijstklasse))
+            {
+                throw new GrondslagException(
+                    $"Selectielijstitem '{selectielijstItemNaam}': resultaat '{detZaak.Resultaat.Naam}' is niet gemapt op een OpenZaak-resultaattype voor selectielijstjaar {item.Jaar}.");
+            }
+
+            if (selectielijstklasse != item.Nummer)
+            {
+                throw new GrondslagException(
+                    $"Selectielijstitem '{selectielijstItemNaam}': resultaat '{detZaak.Resultaat.Naam}' is gemapt op een resultaattype met selectielijstklasse {selectielijstklasse} in plaats van {item.Nummer} (selectielijstjaar {item.Jaar}).");
+            }
         }
 
         private static MigrateZaakResult HandleException(Activity? activity, string zaaknummer, string message, Exception exception, long startTime)

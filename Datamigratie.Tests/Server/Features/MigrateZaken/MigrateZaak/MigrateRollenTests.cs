@@ -94,6 +94,11 @@ public class MigrateRollenTests
         {
             SelectielijstJaar = 2020,
             OzZaaktypeVersieId = Guid.Empty,
+            Grondslag = new()
+            {
+                ProcestypeNummer = 6,
+                SelectielijstklassePerDetResultaat = new Dictionary<string, string> { ["Ingewilligd"] = "6.1" }
+            },
             Mappers = new()
             {
                 DocumentMapper = new(rsin, [], [], []),
@@ -125,6 +130,7 @@ public class MigrateRollenTests
             Streefdatum = new DateOnly(2024, 12, 31),
             CreatieDatumTijd = DateTimeOffset.UtcNow,
             Historie = [],
+            Resultaat = new DetResultaat { Naam = "Ingewilligd", Actief = true },
             ArchiveerGegevens = new DetArchiveerGegevens { SelectielijstItemNaam = "6.1 2020 Ingewilligd" }
         };
 
