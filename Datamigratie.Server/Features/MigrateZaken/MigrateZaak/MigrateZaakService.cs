@@ -135,7 +135,7 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
             }
             catch (Exception ex)
             {
-                return HandleException(activity, zaaknummer, "De zaak kon niet worden aangemaakt in het doelsysteem.", ex, startTime).ForVersie(versie);
+                return HandleException(activity, zaaknummer, "De zaak kon niet worden aangemaakt in het doelsysteem.", ex, startTime, versie);
             }
 
             try
@@ -144,7 +144,7 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
             }
             catch (Exception ex)
             {
-                return HandleException(activity, zaaknummer, "De zaak is aangemaakt in het doelsysteem, maar het bijwerken van de migratiestatus in het bronsysteem is mislukt.", ex, startTime).ForVersie(versie);
+                return HandleException(activity, zaaknummer, "De zaak is aangemaakt in het doelsysteem, maar het bijwerken van de migratiestatus in het bronsysteem is mislukt.", ex, startTime, versie);
             }
 
             var elapsed = Stopwatch.GetElapsedTime(startTime);
@@ -163,7 +163,7 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
             activity?.SetTag("zaak.document.version.count", versionCount);
             activity?.SetTag("zaak.besluit.count", besluitCount);
 
-            return MigrateZaakResult.Success(createdZaak.Identificatie, "De zaak is aangemaakt in het doelsysteem").ForVersie(versie);
+            return MigrateZaakResult.Success(createdZaak.Identificatie, "De zaak is aangemaakt in het doelsysteem", versie);
         }
 
         /// <summary>
@@ -217,7 +217,8 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
             }
         }
 
-        private static MigrateZaakResult HandleException(Activity? activity, string zaaknummer, string message, Exception exception, long startTime)
+        /// <param name="versie">The zaaktype version the zaak was migrated with; null when the zaak failed before a version was chosen</param>
+        private static MigrateZaakResult HandleException(Activity? activity, string zaaknummer, string message, Exception exception, long startTime, ZaaktypeVersieMappers? versie = null)
         {
             var elapsed = Stopwatch.GetElapsedTime(startTime);
             ZaakDurationHistogram.Record(elapsed.TotalMilliseconds, new TagList { { "result", "failed" } });
@@ -231,7 +232,7 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
                 .Distinct();
             var details = string.Join("\n | ", exceptionMessages);
             var statusCode = unwrappedExceptions.OfType<HttpRequestException>().Select(x => x.StatusCode).FirstOrDefault(x => x != null);
-            return MigrateZaakResult.Failed(zaaknummer, message, details, (int?)statusCode, exception is BrokenCircuitException);
+            return MigrateZaakResult.Failed(zaaknummer, message, details, (int?)statusCode, exception is BrokenCircuitException, versie);
         }
 
         /// <summary>
@@ -569,14 +570,14 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
         /// <summary>
         /// The selectielijst year of the zaaktype version the zaak was migrated with; null when no version was chosen.
         /// </summary>
-        public int? SelectielijstJaar { get; private set; }
+        public int? SelectielijstJaar { get; }
 
         /// <summary>
         /// The OZ zaaktype version the zaak was migrated with; null when no version was chosen.
         /// </summary>
-        public Guid? OzZaaktypeVersieId { get; private set; }
+        public Guid? OzZaaktypeVersieId { get; }
 
-        private MigrateZaakResult(bool isSuccess, string zaaknummer, string? message = null, string? details = null, int? statuscode = null, bool circuitOpen = false)
+        private MigrateZaakResult(bool isSuccess, string zaaknummer, string? message = null, string? details = null, int? statuscode = null, bool circuitOpen = false, ZaaktypeVersieMappers? versie = null)
         {
             IsSuccess = isSuccess;
             Zaaknummer = zaaknummer;
@@ -584,19 +585,11 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
             Details = details;
             CircuitOpen = circuitOpen;
             Statuscode = statuscode;
+            SelectielijstJaar = versie?.SelectielijstJaar;
+            OzZaaktypeVersieId = versie?.OzZaaktypeVersieId;
         }
-        public static MigrateZaakResult Success(string zaaknummer, string messsage) => new(true, zaaknummer, messsage);
-        public static MigrateZaakResult Failed(string zaaknummer, string messsage, string details, int? statuscode, bool circuitOpen = false) => new(false, zaaknummer, messsage, details, statuscode, circuitOpen);
-
-        /// <summary>
-        /// Records the zaaktype version the zaak was migrated with.
-        /// </summary>
-        public MigrateZaakResult ForVersie(ZaaktypeVersieMappers versie)
-        {
-            SelectielijstJaar = versie.SelectielijstJaar;
-            OzZaaktypeVersieId = versie.OzZaaktypeVersieId;
-            return this;
-        }
+        public static MigrateZaakResult Success(string zaaknummer, string messsage, ZaaktypeVersieMappers? versie = null) => new(true, zaaknummer, messsage, versie: versie);
+        public static MigrateZaakResult Failed(string zaaknummer, string messsage, string details, int? statuscode, bool circuitOpen = false, ZaaktypeVersieMappers? versie = null) => new(false, zaaknummer, messsage, details, statuscode, circuitOpen, versie);
     }
 
 
