@@ -88,13 +88,15 @@ public class MigrateZaakVersieTests
     ];
 
     [Theory]
-    [InlineData("6.1 2017 Ingewilligd", Zaaktype2017Url)]
-    [InlineData("6.1 2020 Ingewilligd", Zaaktype2020Url)]
-    public async Task MigrateZaak_CreatesZaak_WithTheVersionOfItsSelectielijstJaar(string selectielijstItemNaam, string expectedZaaktypeUrl)
+    [InlineData("6.1 2017 Ingewilligd", 2017, Zaaktype2017Url)]
+    [InlineData("6.1 2020 Ingewilligd", 2020, Zaaktype2020Url)]
+    public async Task MigrateZaak_CreatesZaak_WithTheVersionOfItsSelectielijstJaar(string selectielijstItemNaam, int jaar, string expectedZaaktypeUrl)
     {
-        await CreateService(selectielijstItemNaam).MigrateZaak("ZAAK-2024-0000001", Versies);
+        var result = await CreateService(selectielijstItemNaam).MigrateZaak("ZAAK-2024-0000001", Versies);
 
         _openZaak.Verify(c => c.CreateZaak(It.Is<CreateOzZaakRequest>(r => r.Zaaktype == new Uri(expectedZaaktypeUrl))), Times.Once);
+        Assert.Equal(jaar, result.SelectielijstJaar);
+        Assert.Equal(Versies.Single(v => v.SelectielijstJaar == jaar).OzZaaktypeVersieId, result.OzZaaktypeVersieId);
     }
 
     [Fact]
@@ -152,6 +154,8 @@ public class MigrateZaakVersieTests
         {
             Assert.Contains(expected, result.Message);
         }
+        Assert.Null(result.SelectielijstJaar);
+        Assert.Null(result.OzZaaktypeVersieId);
         _openZaak.Verify(c => c.CreateZaak(It.IsAny<CreateOzZaakRequest>()), Times.Never);
     }
 }

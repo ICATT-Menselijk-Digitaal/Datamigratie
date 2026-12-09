@@ -196,6 +196,50 @@ public class StartMigrationServiceTests
         Assert.False(record.IsSuccessful);
         Assert.Equal("fout", record.ErrorTitle);
         Assert.Equal(422, record.StatusCode);
+        // the zaak failed before a zaaktype version was chosen
+        Assert.Null(record.SelectielijstJaar);
+        Assert.Null(record.OzZaaktypeVersieId);
+    }
+
+    public static TheoryData<bool> SuccessAndFailure => new() { true, false };
+
+    [Theory]
+    [MemberData(nameof(SuccessAndFailure))]
+    public async Task PerformMigrationAsync_RecordsTheZaaktypeVersionTheZaakWasMigratedWith(bool isSuccess)
+    {
+        // Arrange
+        await using var context = CreateContext();
+
+        var ozZaaktypeVersieId = Guid.NewGuid();
+        var versie = new ZaaktypeVersieMappers
+        {
+            SelectielijstJaar = 2017,
+            OzZaaktypeVersieId = ozZaaktypeVersieId,
+            Mappers = null!,
+            Grondslag = null!
+        };
+        var result = isSuccess
+            ? MigrateZaakResult.Success("zaak-001", "ok")
+            : MigrateZaakResult.Failed("zaak-001", "fout", "details", 500);
+
+        var migrateZaak = new Mock<IMigrateZaakService>();
+        migrateZaak.Setup(s => s.MigrateZaak(It.IsAny<string>(), It.IsAny<IReadOnlyList<ZaaktypeVersieMappers>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(result.ForVersie(versie));
+
+        var selector = new Mock<IZakenSelector>();
+        selector.Setup(s => s.SelectZakenAsync(ZaaktypeId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new DetZaakMinimal { FunctioneleIdentificatie = "zaak-001", Open = false }]);
+
+        var sut = CreateSut(context, migrateZaak);
+
+        // Act
+        await sut.PerformMigrationAsync(CreateQueueItem(selector.Object), CancellationToken.None);
+
+        // Assert
+        var record = await context.MigrationRecords.FirstAsync();
+        Assert.Equal(isSuccess, record.IsSuccessful);
+        Assert.Equal(2017, record.SelectielijstJaar);
+        Assert.Equal(ozZaaktypeVersieId, record.OzZaaktypeVersieId);
     }
 
     [Fact]
