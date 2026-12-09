@@ -9,5 +9,10 @@ public class MigrationRecordItem
     public string? ErrorTitle { get; set; }
     public string? ErrorDetails { get; set; }
     public int? StatusCode { get; set; }
+
+    /// <summary>
+    /// The selectielijst year of the zaaktype version the zaak was migrated with; null when the zaak failed before a version was chosen.
+    /// </summary>
+    public int? SelectielijstJaar { get; set; }
     public DateTime ProcessedAt { get; set; }
 }
