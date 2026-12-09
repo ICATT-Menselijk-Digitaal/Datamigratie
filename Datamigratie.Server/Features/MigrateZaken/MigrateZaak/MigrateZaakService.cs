@@ -59,16 +59,18 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
                 return HandleException(activity, zaaknummer, "De zaak kon niet worden opgehaald uit het bronsysteem.", ex, startTime);
             }
 
-            Models.Mappers mapping;
+            ZaaktypeVersieMappers versie;
 
             try
             {
-                mapping = SelectVersie(detZaak, versies).Mappers;
+                versie = SelectVersie(detZaak, versies);
             }
             catch (GrondslagException ex)
             {
                 return HandleException(activity, zaaknummer, ex.Message, ex, startTime);
             }
+
+            var mapping = versie.Mappers;
 
             try
             {
@@ -133,7 +135,7 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
             }
             catch (Exception ex)
             {
-                return HandleException(activity, zaaknummer, "De zaak kon niet worden aangemaakt in het doelsysteem.", ex, startTime);
+                return HandleException(activity, zaaknummer, "De zaak kon niet worden aangemaakt in het doelsysteem.", ex, startTime).ForVersie(versie);
             }
 
             try
@@ -142,7 +144,7 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
             }
             catch (Exception ex)
             {
-                return HandleException(activity, zaaknummer, "De zaak is aangemaakt in het doelsysteem, maar het bijwerken van de migratiestatus in het bronsysteem is mislukt.", ex, startTime);
+                return HandleException(activity, zaaknummer, "De zaak is aangemaakt in het doelsysteem, maar het bijwerken van de migratiestatus in het bronsysteem is mislukt.", ex, startTime).ForVersie(versie);
             }
 
             var elapsed = Stopwatch.GetElapsedTime(startTime);
@@ -161,7 +163,7 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
             activity?.SetTag("zaak.document.version.count", versionCount);
             activity?.SetTag("zaak.besluit.count", besluitCount);
 
-            return MigrateZaakResult.Success(createdZaak.Identificatie, "De zaak is aangemaakt in het doelsysteem");
+            return MigrateZaakResult.Success(createdZaak.Identificatie, "De zaak is aangemaakt in het doelsysteem").ForVersie(versie);
         }
 
         /// <summary>
@@ -564,6 +566,16 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
         public int? Statuscode { get; }
         public bool CircuitOpen { get; }
 
+        /// <summary>
+        /// The selectielijst year of the zaaktype version the zaak was migrated with; null when no version was chosen.
+        /// </summary>
+        public int? SelectielijstJaar { get; private set; }
+
+        /// <summary>
+        /// The OZ zaaktype version the zaak was migrated with; null when no version was chosen.
+        /// </summary>
+        public Guid? OzZaaktypeVersieId { get; private set; }
+
         private MigrateZaakResult(bool isSuccess, string zaaknummer, string? message = null, string? details = null, int? statuscode = null, bool circuitOpen = false)
         {
             IsSuccess = isSuccess;
@@ -575,6 +587,16 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
         }
         public static MigrateZaakResult Success(string zaaknummer, string messsage) => new(true, zaaknummer, messsage);
         public static MigrateZaakResult Failed(string zaaknummer, string messsage, string details, int? statuscode, bool circuitOpen = false) => new(false, zaaknummer, messsage, details, statuscode, circuitOpen);
+
+        /// <summary>
+        /// Records the zaaktype version the zaak was migrated with.
+        /// </summary>
+        public MigrateZaakResult ForVersie(ZaaktypeVersieMappers versie)
+        {
+            SelectielijstJaar = versie.SelectielijstJaar;
+            OzZaaktypeVersieId = versie.OzZaaktypeVersieId;
+            return this;
+        }
     }
 
 

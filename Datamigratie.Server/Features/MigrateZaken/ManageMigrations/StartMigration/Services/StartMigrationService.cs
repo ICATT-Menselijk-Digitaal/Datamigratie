@@ -144,6 +144,8 @@ public class StartMigrationService(
                 IsSuccessful = true,
                 DetZaaknummer = detZaaknummer,
                 OzZaaknummer = result.Zaaknummer,
+                SelectielijstJaar = result.SelectielijstJaar,
+                OzZaaktypeVersieId = result.OzZaaktypeVersieId,
                 ProcessedAt = DateTime.UtcNow
             }
             : new MigrationRecord
@@ -156,6 +158,8 @@ public class StartMigrationService(
                     ? result.Details[..MigrationRecord.MaxErrorDetailsLength]
                     : result.Details,
                 StatusCode = result.Statuscode,
+                SelectielijstJaar = result.SelectielijstJaar,
+                OzZaaktypeVersieId = result.OzZaaktypeVersieId,
                 ProcessedAt = DateTime.UtcNow
             };
     }

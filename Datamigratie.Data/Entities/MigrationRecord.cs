@@ -29,6 +29,18 @@ public class MigrationRecord
     public string? ErrorDetails { get; set; }
     
     public int? StatusCode { get; set; }
+
+    /// <summary>
+    /// The selectielijst year of the OZ zaaktype version the zaak was migrated with.
+    /// A value, not a reference to the mapping, so the history stays when the mapping changes.
+    /// Null when the zaak failed before a version was chosen.
+    /// </summary>
+    public int? SelectielijstJaar { get; set; }
+
+    /// <summary>
+    /// The OZ zaaktype version the zaak was migrated with. Null when the zaak failed before a version was chosen.
+    /// </summary>
+    public Guid? OzZaaktypeVersieId { get; set; }
     
     [Required]
     public DateTime ProcessedAt { get; set; } = DateTime.UtcNow;
