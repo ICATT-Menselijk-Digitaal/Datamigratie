@@ -45,9 +45,16 @@ export type OZZaaktype = {
   ozDocumentVertrouwelijkheidaanduidingen?: ZaaktypeOptionItem[];
 };
 
+/** One OZ zaaktype in the zaaktype dropdown, regardless of how many versions it has */
+export type OzZaaktypeOptie = {
+  identificatie: string;
+  omschrijving: string;
+  catalogusId: string;
+};
+
 export const ozService = {
-  getAllZaaktypes: (): Promise<OZZaaktype[]> =>
-    get<OZZaaktype[]>(`/api/oz/zaaktypen`).then((ozZaaktypes) =>
+  getAllZaaktypes: (): Promise<OzZaaktypeOptie[]> =>
+    get<OzZaaktypeOptie[]>(`/api/oz/zaaktypen`).then((ozZaaktypes) =>
       ozZaaktypes.sort((a, b) => a.identificatie.localeCompare(b.identificatie))
     ),
   getZaaktypeById: (ozZaaktypeId: string): Promise<OZZaaktype> =>

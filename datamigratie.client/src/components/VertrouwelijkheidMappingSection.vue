@@ -47,7 +47,7 @@ type SaveVertrouwelijkheidMappingsRequest = {
 };
 
 interface Props {
-  mappingId: string;
+  zaaktypeVersieId: string;
   detZaaktype: DETZaaktype;
   ozZaaktype: OZZaaktype;
   disabled: boolean;
@@ -76,7 +76,7 @@ const fetchMappings = async () => {
   try {
     mappingsModel.value = (
       await get<VertrouwelijkheidMappingResponse[]>(
-        `/api/mappings/${props.mappingId}/vertrouwelijkheid`
+        `/api/mappings/versies/${props.zaaktypeVersieId}/vertrouwelijkheid`
       )
     ).map((m) => ({
       sourceId: m.detVertrouwelijkheid.toString(),
@@ -103,7 +103,7 @@ const saveMappings = async () => {
         ozVertrouwelijkheidaanduiding: targetId
       }));
 
-    await post(`/api/mappings/${props.mappingId}/vertrouwelijkheid`, {
+    await post(`/api/mappings/versies/${props.zaaktypeVersieId}/vertrouwelijkheid`, {
       mappings: mappingsToSave
     } as SaveVertrouwelijkheidMappingsRequest);
 
@@ -128,7 +128,7 @@ const handleCancel = () => {
 
 // Trigger fetching mappings whenever the mapping id changes
 watch(
-  () => props.mappingId,
+  () => props.zaaktypeVersieId,
   async () => {
     await fetchMappings();
   },
