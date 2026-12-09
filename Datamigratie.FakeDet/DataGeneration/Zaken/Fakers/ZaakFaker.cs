@@ -14,7 +14,7 @@ using DocumentPublicatieniveau = Models.DocumentPublicatieniveau;
 
 public sealed class ZaakFaker
 {
-    private const string TestSuffix = "-TEST";
+    public const string TestSuffix = "-TEST";
 
     private readonly Faker _faker;
     private int _zaakCounter;
@@ -31,14 +31,18 @@ public sealed class ZaakFaker
         Randomizer.Seed = new Random(seed);
     }
 
-    public Zaak GenerateZaak(Zaaktype zaaktype)
+    /// <param name="zaaktype">The zaaktype to generate a zaak for</param>
+    /// <param name="functioneleIdentificatie">A fixed zaaknummer, e.g. for a test scenario. Generated when null.</param>
+    /// <param name="afgerond">Whether the zaak is closed. Random when null.</param>
+    public Zaak GenerateZaak(Zaaktype zaaktype, string? functioneleIdentificatie = null, bool? afgerond = null)
     {
         _zaakCounter++;
-        var zaakFunctioneleIdentificatie = $"Z-{_zaakCounter:D6}{TestSuffix}";
+        // the documents are registered under this zaaknummer, so a fixed zaaknummer must be set here and not afterwards
+        var zaakFunctioneleIdentificatie = functioneleIdentificatie ?? $"Z-{_zaakCounter:D6}{TestSuffix}";
         var creatieDatum = _faker.Date.Between(DateTime.Now.AddYears(-2), DateTime.Now);
         var doorlooptijdDagen = ParseIsoDurationToDays(zaaktype.Doorlooptijd) ?? 30;
         var streefdatum = DateOnly.FromDateTime(creatieDatum.AddDays(doorlooptijdDagen));
-        var isAfgerond = _faker.Random.Bool(0.7f);
+        var isAfgerond = afgerond ?? _faker.Random.Bool(0.7f);
         var startStatus = zaaktype.Statussen?.FirstOrDefault(s => s.IsStartstatus == true);
         var eindStatus = zaaktype.Statussen?.FirstOrDefault(s => s.IsEindstatus == true);
         var huidigeStatus = isAfgerond && eindStatus is not null ? eindStatus : (startStatus ?? zaaktype.Statussen?.FirstOrDefault());
