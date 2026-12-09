@@ -219,12 +219,12 @@ public class StartMigrationServiceTests
             Grondslag = null!
         };
         var result = isSuccess
-            ? MigrateZaakResult.Success("zaak-001", "ok")
-            : MigrateZaakResult.Failed("zaak-001", "fout", "details", 500);
+            ? MigrateZaakResult.Success("zaak-001", "ok", versie)
+            : MigrateZaakResult.Failed("zaak-001", "fout", "details", 500, versie: versie);
 
         var migrateZaak = new Mock<IMigrateZaakService>();
         migrateZaak.Setup(s => s.MigrateZaak(It.IsAny<string>(), It.IsAny<IReadOnlyList<ZaaktypeVersieMappers>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(result.ForVersie(versie));
+            .ReturnsAsync(result);
 
         var selector = new Mock<IZakenSelector>();
         selector.Setup(s => s.SelectZakenAsync(ZaaktypeId, It.IsAny<CancellationToken>()))
