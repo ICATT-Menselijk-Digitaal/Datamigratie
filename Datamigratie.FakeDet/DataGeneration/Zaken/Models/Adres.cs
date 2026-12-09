@@ -32,11 +32,20 @@ public record Adres
     public Land? Land { get; init; }
 }
 
+/// <summary>
+/// Same shape as DetLand in Datamigratie.Common, which the zaken are read back into.
+/// </summary>
 public record Land
 {
-    [JsonPropertyName("code")]
-    public required string Code { get; init; }
-
     [JsonPropertyName("naam")]
     public required string Naam { get; init; }
+
+    [JsonPropertyName("omschrijving")]
+    public string? Omschrijving { get; init; }
+
+    [JsonPropertyName("actief")]
+    public required bool Actief { get; init; }
+
+    [JsonPropertyName("gbaCode")]
+    public required string GbaCode { get; init; }
 }

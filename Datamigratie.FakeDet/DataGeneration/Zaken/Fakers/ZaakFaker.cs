@@ -194,9 +194,9 @@ public sealed class ZaakFaker
         return new Persoon
         {
             BurgerServiceNummer = GenerateBsn(),
-            Voornaam = _faker.PickRandom(DutchDataSets.Voornamen),
+            Voornamen = _faker.PickRandom(DutchDataSets.Voornamen),
             Voorvoegsel = heeftVoorvoegsel ? _faker.PickRandom(DutchDataSets.Voorvoegsels) : null,
-            Achternaam = _faker.PickRandom(DutchDataSets.Achternamen),
+            GeslachtsNaam = _faker.PickRandom(DutchDataSets.Achternamen),
             Geslacht = geslacht,
             Geboortedatum = DateOnly.FromDateTime(_faker.Date.Between(DateTime.Now.AddYears(-80), DateTime.Now.AddYears(-18))),
             Emailadres = _faker.Internet.Email(),
@@ -217,7 +217,9 @@ public sealed class ZaakFaker
             KvkNummer = _faker.Random.Replace("########"),
             Vestigingsnummer = _faker.Random.Replace("############"),
             Bedrijfsnaam = _faker.PickRandom(DutchDataSets.Bedrijfsnamen),
-            Rechtsvorm = _faker.PickRandom(DutchDataSets.Rechtsvormen),
+            Rechtsvorm = GenerateRechtsvorm(),
+            Ingangsdatum = DateOnly.FromDateTime(_faker.Date.Past(30)),
+            Vestigingstype = _faker.Random.Bool(0.8f) ? "hoofdvestiging" : "nevenvestiging",
             Emailadres = _faker.Internet.Email(),
             Telefoonnummer = GenerateDutchPhoneNumber(),
             TelefoonnummerAlternatief = _faker.Random.Bool(0.2f) ? GenerateDutchPhoneNumber() : null,
@@ -227,6 +229,12 @@ public sealed class ZaakFaker
             HandmatigToegevoegd = _faker.Random.Bool(0.15f),
             Adressen = [GenerateAdres(AdresType.VestigingsAdresBedrijf)]
         };
+    }
+
+    private Rechtsvorm GenerateRechtsvorm()
+    {
+        var naam = _faker.PickRandom(DutchDataSets.Rechtsvormen);
+        return new Rechtsvorm { Naam = naam, Code = naam.ToUpperInvariant().Replace(" ", "_") };
     }
 
     private Adres GenerateAdres(AdresType type = AdresType.VerblijfAdresPersoon)
@@ -241,7 +249,7 @@ public sealed class ZaakFaker
             Postcode = $"{_faker.Random.Int(1000, 9999)}{_faker.Random.String2(2, "ABCDEFGHJKLMNPRSTUVWXYZ")}",
             Plaatsnaam = _faker.PickRandom(DutchDataSets.Plaatsnamen),
             BuitenlandsAdres = false,
-            Land = new Land { Code = "NL", Naam = "Nederland" }
+            Land = new Land { Naam = "Nederland", Actief = true, GbaCode = "6030" }
         };
     }
 
