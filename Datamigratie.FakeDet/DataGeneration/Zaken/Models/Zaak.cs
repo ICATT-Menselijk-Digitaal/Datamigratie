@@ -246,6 +246,12 @@ public record ZaakHistorie
 
 public record ZaakDataElement
 {
+    /// <summary>
+    /// DET discriminator of the zaakdata element. The waarde is always a string, so always "string".
+    /// </summary>
+    [JsonPropertyName("type")]
+    public string Type { get; init; } = "string";
+
     [JsonPropertyName("naam")]
     public required string Naam { get; init; }
 
