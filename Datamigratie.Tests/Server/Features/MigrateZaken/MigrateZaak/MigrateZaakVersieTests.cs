@@ -11,12 +11,14 @@ using Moq;
 namespace Datamigratie.Tests.Server.Features.MigrateZaken.MigrateZaak;
 
 /// <summary>
-/// A zaak is migrated with the zaaktype version of the selectielijst year in its selectielijst item.
+/// A zaak is migrated with the zaaktype version of the selectielijst year in its selectielijst item,
+/// and only when the item matches the procestype and the selectielijstklasse of that version.
 /// </summary>
 public class MigrateZaakVersieTests
 {
     private const string Zaaktype2017Url = "https://openzaak.example.com/catalogi/api/v1/zaaktypen/00000000-0000-0000-0000-000000002017";
     private const string Zaaktype2020Url = "https://openzaak.example.com/catalogi/api/v1/zaaktypen/00000000-0000-0000-0000-000000002020";
+    private const string Resultaat = "Ingewilligd";
 
     private readonly Mock<IOpenZaakApiClient> _openZaak = new();
 
@@ -31,7 +33,7 @@ public class MigrateZaakVersieTests
             });
     }
 
-    private MigrateZaakService CreateService(string? selectielijstItemNaam)
+    private MigrateZaakService CreateService(string? selectielijstItemNaam, string? resultaat = Resultaat)
     {
         var det = new Mock<IDetApiClient>();
         det.Setup(c => c.GetZaakByZaaknummer(It.IsAny<string>())).ReturnsAsync(new DetZaak
@@ -43,6 +45,7 @@ public class MigrateZaakVersieTests
             Streefdatum = new DateOnly(2024, 12, 31),
             CreatieDatumTijd = DateTimeOffset.UtcNow,
             Historie = [],
+            Resultaat = resultaat == null ? null : new DetResultaat { Naam = resultaat, Actief = true },
             ArchiveerGegevens = new DetArchiveerGegevens { SelectielijstItemNaam = selectielijstItemNaam }
         });
 
@@ -57,6 +60,11 @@ public class MigrateZaakVersieTests
     {
         SelectielijstJaar = jaar,
         OzZaaktypeVersieId = Guid.NewGuid(),
+        Grondslag = new()
+        {
+            ProcestypeNummer = 6,
+            SelectielijstklassePerDetResultaat = new Dictionary<string, string> { [Resultaat] = "6.1" }
+        },
         Mappers = new()
         {
             ZaakMapper = new("123456789", new Uri(zaaktypeUrl), new()
@@ -94,10 +102,7 @@ public class MigrateZaakVersieTests
     {
         var result = await CreateService("6.1 2012 Ingewilligd").MigrateZaak("ZAAK-2024-0000001", Versies);
 
-        Assert.False(result.IsSuccess);
-        Assert.Contains("'6.1 2012 Ingewilligd'", result.Message);
-        Assert.Contains("selectielijstjaar 2012", result.Message);
-        _openZaak.Verify(c => c.CreateZaak(It.IsAny<CreateOzZaakRequest>()), Times.Never);
+        AssertFailedWithoutCreatingZaak(result, "'6.1 2012 Ingewilligd'", "selectielijstjaar 2012");
     }
 
     [Fact]
@@ -105,8 +110,48 @@ public class MigrateZaakVersieTests
     {
         var result = await CreateService(null).MigrateZaak("ZAAK-2024-0000001", Versies);
 
+        AssertFailedWithoutCreatingZaak(result, "De zaak heeft geen selectielijstitem.");
+    }
+
+    [Fact]
+    public async Task MigrateZaak_Fails_WhenTheDomeinDoesNotMatchTheProcestypeOfTheVersion()
+    {
+        var result = await CreateService("7.1 2020 Ingewilligd").MigrateZaak("ZAAK-2024-0000001", Versies);
+
+        AssertFailedWithoutCreatingZaak(result, "'7.1 2020 Ingewilligd'", "domein 7", "procestype 6", "selectielijstjaar 2020");
+    }
+
+    [Fact]
+    public async Task MigrateZaak_Fails_WhenTheZaakHasNoResultaat()
+    {
+        var result = await CreateService("6.1 2020 Ingewilligd", resultaat: null).MigrateZaak("ZAAK-2024-0000001", Versies);
+
+        AssertFailedWithoutCreatingZaak(result, "'6.1 2020 Ingewilligd'", "geen resultaat");
+    }
+
+    [Fact]
+    public async Task MigrateZaak_Fails_WhenTheResultaatIsNotMapped()
+    {
+        var result = await CreateService("6.1 2020 Ingewilligd", resultaat: "Geweigerd").MigrateZaak("ZAAK-2024-0000001", Versies);
+
+        AssertFailedWithoutCreatingZaak(result, "'6.1 2020 Ingewilligd'", "resultaat 'Geweigerd'", "selectielijstjaar 2020");
+    }
+
+    [Fact]
+    public async Task MigrateZaak_Fails_WhenTheSelectielijstklasseOfTheResultaattypeDoesNotMatchTheItem()
+    {
+        var result = await CreateService("6.2 2020 Ingewilligd").MigrateZaak("ZAAK-2024-0000001", Versies);
+
+        AssertFailedWithoutCreatingZaak(result, "'6.2 2020 Ingewilligd'", "selectielijstklasse 6.1 in plaats van 6.2", "selectielijstjaar 2020");
+    }
+
+    private void AssertFailedWithoutCreatingZaak(MigrateZaakResult result, params string[] expectedInMessage)
+    {
         Assert.False(result.IsSuccess);
-        Assert.Equal("De zaak heeft geen selectielijstitem.", result.Message);
+        foreach (var expected in expectedInMessage)
+        {
+            Assert.Contains(expected, result.Message);
+        }
         _openZaak.Verify(c => c.CreateZaak(It.IsAny<CreateOzZaakRequest>()), Times.Never);
     }
 }

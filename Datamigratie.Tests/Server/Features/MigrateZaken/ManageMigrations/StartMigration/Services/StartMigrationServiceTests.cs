@@ -42,6 +42,11 @@ public class StartMigrationServiceTests
                 {
                     SelectielijstJaar = 2020,
                     OzZaaktypeVersieId = Guid.Empty,
+                    Grondslag = new()
+                    {
+                        ProcestypeNummer = 6,
+                        SelectielijstklassePerDetResultaat = new Dictionary<string, string>()
+                    },
                     Mappers = new Mappers
                     {
                         ResultaatMapper = new ResultaatMapper(new Dictionary<string, Uri>()),

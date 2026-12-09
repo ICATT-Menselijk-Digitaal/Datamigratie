@@ -15,6 +15,7 @@ using Datamigratie.Server.Features.MigrateZaken.ManageMigrations.StartMigration.
 using Datamigratie.Server.Features.MigrateZaken.ManageMigrations.StartMigration.ValidateMappings.Roltype;
 using Datamigratie.Server.Features.MigrateZaken.ManageMigrations.StartMigration.ValidateMappings.Status;
 using Datamigratie.Server.Features.MigrateZaken.ManageMigrations.StartMigration.ValidateMappings.Vertrouwelijkheid;
+using Datamigratie.Server.Features.MigrateZaken.MigrateZaak.Grondslag;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -38,6 +39,7 @@ public class BuildMigrationQueueItemServiceTests
     private readonly Mock<IValidateBesluittypeMappingsService> _besluittype = new();
     private readonly Mock<IValidatePdfInformatieobjecttypeMappingService> _pdf = new();
     private readonly Mock<IValidateRoltypeMappingsService> _roltype = new();
+    private readonly Mock<IGetSelectielijstGrondslagService> _grondslag = new();
 
     public BuildMigrationQueueItemServiceTests()
     {
@@ -55,6 +57,8 @@ public class BuildMigrationQueueItemServiceTests
         _pdf.Setup(s => s.ValidateAndGetPdfInformatieobjecttypeMapping(It.IsAny<DetZaaktypeDetail>(), It.IsAny<Guid>()))
             .ReturnsAsync((true, new Uri("https://openzaak.example.com/catalogi/api/v1/informatieobjecttypen/1")));
         _roltype.Setup(s => s.ValidateAndGetRoltypeMappings(It.IsAny<string>(), It.IsAny<Guid>())).ReturnsAsync((true, []));
+        _grondslag.Setup(s => s.GetAsync(It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<IReadOnlyDictionary<string, Uri>>()))
+            .ReturnsAsync(new SelectielijstGrondslag { ProcestypeNummer = 6, SelectielijstklassePerDetResultaat = new Dictionary<string, string>() });
     }
 
     private BuildMigrationQueueItemService CreateService()
@@ -79,6 +83,7 @@ public class BuildMigrationQueueItemServiceTests
             _besluittype.Object,
             _pdf.Object,
             _roltype.Object,
+            _grondslag.Object,
             Options.Create(new OpenZaakApiOptions { BaseUrl = "https://openzaak.example.com/" }));
     }
 
@@ -102,6 +107,20 @@ public class BuildMigrationQueueItemServiceTests
         Assert.Equal(versie.SelectielijstJaar, versieMappers.SelectielijstJaar);
         Assert.Equal(versie.OzZaaktypeVersieId, versieMappers.OzZaaktypeVersieId);
         _status.Verify(s => s.ValidateAndGetStatusMappings(It.IsAny<DetZaaktypeDetail>(), versie.Id));
+    }
+
+    [Fact]
+    public async Task ValidateAndBuildAsync_GetsTheGrondslagOfTheVersion_WithItsResultaattypeMappings()
+    {
+        var versie = _context.AddZaaktypenMappingWithVersie(DetZaaktypeId);
+        var resultaattypeMappings = new Dictionary<string, Uri> { ["Ingewilligd"] = new("https://openzaak.example.com/catalogi/api/v1/resultaattypen/1") };
+        var grondslag = new SelectielijstGrondslag { ProcestypeNummer = 6, SelectielijstklassePerDetResultaat = new Dictionary<string, string> { ["Ingewilligd"] = "6.1" } };
+        _resultaat.Setup(s => s.ValidateAndGetResultaattypeMappings(It.IsAny<DetZaaktypeDetail>(), versie.Id)).ReturnsAsync((true, resultaattypeMappings));
+        _grondslag.Setup(s => s.GetAsync(versie.OzZaaktypeVersieId, versie.SelectielijstJaar, resultaattypeMappings)).ReturnsAsync(grondslag);
+
+        var queueItem = await CreateService().ValidateAndBuildAsync(DetZaaktypeId, Mock.Of<IZakenSelector>());
+
+        Assert.Same(grondslag, Assert.Single(queueItem.Versies).Grondslag);
     }
 
     [Fact]
