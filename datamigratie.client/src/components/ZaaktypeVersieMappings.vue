@@ -1,66 +1,77 @@
 <template>
-  <status-mapping-section
-    :zaaktype-versie-id="versie.id"
-    :det-zaaktype="detZaaktype"
-    :oz-zaaktype="versie.ozZaaktype"
+  <copy-mappings-control
+    v-if="andereVersies.length"
+    :doel="versie"
+    :bronnen="andereVersies"
     :disabled="disabled"
-    @update:complete="statusMappingsComplete = $event"
+    @copied="reloadKey++"
   />
 
-  <resultaattype-mapping-section
-    :zaaktype-versie-id="versie.id"
-    :det-zaaktype="detZaaktype"
-    :oz-zaaktype="versie.ozZaaktype"
-    :disabled="disabled"
-    @update:complete="resultaattypeMappingsComplete = $event"
-  />
+  <!-- a new key remounts the sections, so they show the copied mappings -->
+  <div :key="reloadKey">
+    <status-mapping-section
+      :zaaktype-versie-id="versie.id"
+      :det-zaaktype="detZaaktype"
+      :oz-zaaktype="versie.ozZaaktype"
+      :disabled="disabled"
+      @update:complete="statusMappingsComplete = $event"
+    />
 
-  <besluittype-mapping-section
-    :zaaktype-versie-id="versie.id"
-    :det-zaaktype="detZaaktype"
-    :oz-zaaktype="versie.ozZaaktype"
-    :disabled="disabled"
-    @update:complete="besluittypeMappingsComplete = $event"
-  />
+    <resultaattype-mapping-section
+      :zaaktype-versie-id="versie.id"
+      :det-zaaktype="detZaaktype"
+      :oz-zaaktype="versie.ozZaaktype"
+      :disabled="disabled"
+      @update:complete="resultaattypeMappingsComplete = $event"
+    />
 
-  <publicatie-niveau-mapping-section
-    :zaaktype-versie-id="versie.id"
-    :det-zaaktype="detZaaktype"
-    :oz-zaaktype="versie.ozZaaktype"
-    :disabled="disabled"
-    @update:complete="publicatieNiveauMappingsComplete = $event"
-  />
+    <besluittype-mapping-section
+      :zaaktype-versie-id="versie.id"
+      :det-zaaktype="detZaaktype"
+      :oz-zaaktype="versie.ozZaaktype"
+      :disabled="disabled"
+      @update:complete="besluittypeMappingsComplete = $event"
+    />
 
-  <documenttype-mapping-section
-    :zaaktype-versie-id="versie.id"
-    :det-zaaktype="detZaaktype"
-    :oz-zaaktype="versie.ozZaaktype"
-    :disabled="disabled"
-    @update:complete="documenttypeMappingsComplete = $event"
-  />
+    <publicatie-niveau-mapping-section
+      :zaaktype-versie-id="versie.id"
+      :det-zaaktype="detZaaktype"
+      :oz-zaaktype="versie.ozZaaktype"
+      :disabled="disabled"
+      @update:complete="publicatieNiveauMappingsComplete = $event"
+    />
 
-  <vertrouwelijkheid-mapping-section
-    :zaaktype-versie-id="versie.id"
-    :det-zaaktype="detZaaktype"
-    :oz-zaaktype="versie.ozZaaktype"
-    :disabled="disabled"
-    @update:complete="vertrouwelijkheidMappingsComplete = $event"
-  />
+    <documenttype-mapping-section
+      :zaaktype-versie-id="versie.id"
+      :det-zaaktype="detZaaktype"
+      :oz-zaaktype="versie.ozZaaktype"
+      :disabled="disabled"
+      @update:complete="documenttypeMappingsComplete = $event"
+    />
 
-  <pdf-informatieobjecttype-mapping-section
-    :zaaktype-versie-id="versie.id"
-    :oz-zaaktype="versie.ozZaaktype"
-    :disabled="disabled"
-    @update:complete="generatedPdfMappingComplete = $event"
-  />
+    <vertrouwelijkheid-mapping-section
+      :zaaktype-versie-id="versie.id"
+      :det-zaaktype="detZaaktype"
+      :oz-zaaktype="versie.ozZaaktype"
+      :disabled="disabled"
+      @update:complete="vertrouwelijkheidMappingsComplete = $event"
+    />
 
-  <roltype-mapping-section
-    :zaaktype-versie-id="versie.id"
-    :det-zaaktype="detZaaktype"
-    :oz-zaaktype="versie.ozZaaktype"
-    :disabled="disabled"
-    @update:complete="roltypeMappingsComplete = $event"
-  />
+    <pdf-informatieobjecttype-mapping-section
+      :zaaktype-versie-id="versie.id"
+      :oz-zaaktype="versie.ozZaaktype"
+      :disabled="disabled"
+      @update:complete="generatedPdfMappingComplete = $event"
+    />
+
+    <roltype-mapping-section
+      :zaaktype-versie-id="versie.id"
+      :det-zaaktype="detZaaktype"
+      :oz-zaaktype="versie.ozZaaktype"
+      :disabled="disabled"
+      @update:complete="roltypeMappingsComplete = $event"
+    />
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -75,15 +86,20 @@ import DocumenttypeMappingSection from "@/components/DocumenttypeMappingSection.
 import VertrouwelijkheidMappingSection from "@/components/VertrouwelijkheidMappingSection.vue";
 import PdfInformatieobjecttypeMappingSection from "@/components/PdfInformatieobjecttypeMappingSection.vue";
 import RoltypeMappingSection from "@/components/RoltypeMappingSection.vue";
+import CopyMappingsControl from "@/components/CopyMappingsControl.vue";
 
 /**
  * The mappings of one OZ zaaktype version (one selectielijst year). Every version has its own mappings.
  */
 defineProps<{
   versie: ZaaktypeVersieModel;
+  /** The other versions of the zaaktype, to copy mappings from */
+  andereVersies: ZaaktypeVersieModel[];
   detZaaktype: DETZaaktype;
   disabled: boolean;
 }>();
+
+const reloadKey = ref(0);
 
 const emit = defineEmits<{
   (e: "update:complete", complete: boolean): void;
