@@ -26,13 +26,23 @@ Onderdeel van de algemene configuratie zijn:
 
 Voordat de DMT kan worden gebruikt om een bepaald zaaktype te migreren moet dit aan de OZ-kant _volledig_ ingericht zijn (inclusief alle objecten die onderdeel zijn van de migratie). Zaaktypes die geen volledige OZ-inrichting hebben kunnen _niet_ gemigreerd worden.
 
-Om de verdere configuratie voor een zaaktype uit te voeren moet het geselecteerde e-Suite-zaaktype worden gekoppeld aan een OZ-zaaktype. Nadat deze koppeling is opgeslagen kan de rest van de mapping worden geconfigureerd. Als er in OZ onderdelen ontbreken van de te mappen velden, kunnen deze niet gemapt worden en kan voor dit zaaktype geen migratie worden gestart.  
+Om de verdere configuratie voor een zaaktype uit te voeren moet het geselecteerde e-Suite-zaaktype worden gekoppeld aan een OZ-zaaktype. Nadat deze koppeling is opgeslagen kan de rest van de mapping worden geconfigureerd.
+
+#### Versies per selectielijstjaar
+
+Een OZ-zaaktype kan meerdere versies hebben, elk voor één selectielijstjaar (bijvoorbeeld 2017 en 2020). De DMT toont per jaar een tabblad met de nieuwste gepubliceerde versie van dat jaar. Elke zaak wordt gemigreerd met de versie van het jaar uit zijn selectielijstitem, zodat de grondslag gelijk blijft aan de e-Suite.
+
+- Vul de mapping in **elk** tabblad volledig in. Een tabblad met een waarschuwingsicoon is nog niet compleet; zolang er één tabblad niet compleet is, kan de migratie niet starten.
+- Met **Mappings kopiëren van** neem je de mappings van een ander jaar over. OZ-types worden gekoppeld op omschrijving; wat niet gekoppeld kan worden, wordt getoond en moet je zelf invullen.
+- Een versie die in OZ wordt gepubliceerd _nadat_ het zaaktype is gekoppeld, wordt niet automatisch opgepikt.
+
+Zie [Selectielijsten en grondslag](../selectielijsten/selectielijsten.md) voor de inrichting in OZ, de controles per zaak en de foutmeldingen. Als er in OZ onderdelen ontbreken van de te mappen velden, kunnen deze niet gemapt worden en kan voor dit zaaktype geen migratie worden gestart.  
 Voor elk onderdeel van de mapping geldt dat elke e-Suite-optie naar precies één OZ-optie gemapt moet worden. Er kunnen meerdere e-Suite-opties naar dezelfde OZ-optie worden gemapt.
 
 Onderdeel van de configuratie per zaaktype zijn:
 
 - **Status:** Map hier alle mogelijke e-Suite-statussen naar een OZ-statustype voor het geselecteerde zaaktype.
-- **Resultaattype:** Map hier alle mogelijke e-Suite-resultaattypes naar een OZ-resultaattype voor het geselecteerde zaaktype.
+- **Resultaattype:** Map hier alle mogelijke e-Suite-resultaattypes naar een OZ-resultaattype voor het geselecteerde zaaktype. De selectielijstklasse van het OZ-resultaattype moet passen bij het selectielijstitem van de zaken van dat jaar; anders wordt de zaak niet gemigreerd.
 - **Besluittype:** Indien van toepassing voor dit zaaktype: map hier alle mogelijke e-Suite-besluittypes naar een OZ-besluittype voor het geselecteerde zaaktype.
 - **Publicatieniveau:** Map hier alle mogelijke e-Suite-publicatieniveaus _van een document_ naar een OZ-vertrouwelijkheidaanduiding _van een document_ voor het geselecteerde zaaktype.
 - **Documenttype:** Map hier alle mogelijke e-Suite-documenttypes naar een OZ-informatieobjecttype voor het geselecteerde zaaktype.
@@ -43,7 +53,7 @@ Onderdeel van de configuratie per zaaktype zijn:
 
 ## Migreren
 
-Op het moment dat voor alle onderdelen van een zaaktype een mapping is opgeslagen verschijnt de knop **"Migreren"**. Zonder dat de onderdelen van de **Algemene** configuratie volledig zijn ingevuld kan er _geen_ migratie worden gestart. Nadat een migratie is gestart verschijnt bovenin het scherm een melding dat er een migratie actief is. Tijdens een migratierun wordt geen tussentijdse informatie weergegeven over het aantal zaken dat al is verwerkt. Wanneer een migratie is afgerond verdwijnt de melding en wordt de migratie onderaan de zaaktypepagina weergegeven in de tabel met migratiegeschiedenis. Door op de regel van de migratie te klikken wordt de migratiedetailpagina geopend. Hier staat de migratie-informatie op zaakniveau: welke zaken zijn gefaald (en waarom) en welke zaken zijn geslaagd. De foutdetails worden opgeslagen tot een maximum van 10.000 tekens; langere foutmeldingen worden afgekapt.
+Op het moment dat voor alle onderdelen van een zaaktype een mapping is opgeslagen verschijnt de knop **"Migreren"**. Zonder dat de onderdelen van de **Algemene** configuratie volledig zijn ingevuld kan er _geen_ migratie worden gestart. Nadat een migratie is gestart verschijnt bovenin het scherm een melding dat er een migratie actief is. Tijdens een migratierun wordt geen tussentijdse informatie weergegeven over het aantal zaken dat al is verwerkt. Wanneer een migratie is afgerond verdwijnt de melding en wordt de migratie onderaan de zaaktypepagina weergegeven in de tabel met migratiegeschiedenis. Door op de regel van de migratie te klikken wordt de migratiedetailpagina geopend. Hier staat de migratie-informatie op zaakniveau: welke zaken zijn gefaald (en waarom), welke zaken zijn geslaagd en met welk selectielijstjaar (zaaktypeversie) elke zaak is gemigreerd. De foutdetails worden opgeslagen tot een maximum van 10.000 tekens; langere foutmeldingen worden afgekapt.
 
 **Let op:** het is _niet_ mogelijk om meerdere migraties tegelijk te starten, ook niet vanaf meerdere accounts of voor verschillende zaaktypes.
 
