@@ -49,6 +49,14 @@ public class ZakenGenerator(IConfiguration configuration, ILogger<ZakenGenerator
                     continue;
 
                 zaaktypeByIdentificatie[zaaktype.Identificatie] = zaaktype;
+
+                if (zaaktype.Identificatie == SelectielijstScenario.ZaaktypeIdentificatie)
+                {
+                    logger.LogInformation("Generating the selectielijst scenario for: {zaaktype.Omschrijving}", zaaktype.Omschrijving);
+                    zakenByZaaktype[zaaktype.Identificatie] = SelectielijstScenario.Generate(faker, zaaktype);
+                    continue;
+                }
+
                 var generatedZaken = new List<Zaak>();
 
                 logger.LogInformation("Generating {zakenPerType} zaken for: {zaaktype.Omschrijving} ({zaaktype.Domein})", zakenPerType, zaaktype.Omschrijving, zaaktype.Domein);

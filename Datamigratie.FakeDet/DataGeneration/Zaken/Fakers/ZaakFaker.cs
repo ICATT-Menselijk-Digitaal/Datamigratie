@@ -14,7 +14,7 @@ using DocumentPublicatieniveau = Models.DocumentPublicatieniveau;
 
 public sealed class ZaakFaker
 {
-    private const string TestSuffix = "-TEST";
+    public const string TestSuffix = "-TEST";
 
     private readonly Faker _faker;
     private int _zaakCounter;
@@ -31,14 +31,18 @@ public sealed class ZaakFaker
         Randomizer.Seed = new Random(seed);
     }
 
-    public Zaak GenerateZaak(Zaaktype zaaktype)
+    /// <param name="zaaktype">The zaaktype to generate a zaak for</param>
+    /// <param name="functioneleIdentificatie">A fixed zaaknummer, e.g. for a test scenario. Generated when null.</param>
+    /// <param name="afgerond">Whether the zaak is closed. Random when null.</param>
+    public Zaak GenerateZaak(Zaaktype zaaktype, string? functioneleIdentificatie = null, bool? afgerond = null)
     {
         _zaakCounter++;
-        var zaakFunctioneleIdentificatie = $"Z-{_zaakCounter:D6}{TestSuffix}";
+        // the documents are registered under this zaaknummer, so a fixed zaaknummer must be set here and not afterwards
+        var zaakFunctioneleIdentificatie = functioneleIdentificatie ?? $"Z-{_zaakCounter:D6}{TestSuffix}";
         var creatieDatum = _faker.Date.Between(DateTime.Now.AddYears(-2), DateTime.Now);
         var doorlooptijdDagen = ParseIsoDurationToDays(zaaktype.Doorlooptijd) ?? 30;
         var streefdatum = DateOnly.FromDateTime(creatieDatum.AddDays(doorlooptijdDagen));
-        var isAfgerond = _faker.Random.Bool(0.7f);
+        var isAfgerond = afgerond ?? _faker.Random.Bool(0.7f);
         var startStatus = zaaktype.Statussen?.FirstOrDefault(s => s.IsStartstatus == true);
         var eindStatus = zaaktype.Statussen?.FirstOrDefault(s => s.IsEindstatus == true);
         var huidigeStatus = isAfgerond && eindStatus is not null ? eindStatus : (startStatus ?? zaaktype.Statussen?.FirstOrDefault());
@@ -194,9 +198,9 @@ public sealed class ZaakFaker
         return new Persoon
         {
             BurgerServiceNummer = GenerateBsn(),
-            Voornaam = _faker.PickRandom(DutchDataSets.Voornamen),
+            Voornamen = _faker.PickRandom(DutchDataSets.Voornamen),
             Voorvoegsel = heeftVoorvoegsel ? _faker.PickRandom(DutchDataSets.Voorvoegsels) : null,
-            Achternaam = _faker.PickRandom(DutchDataSets.Achternamen),
+            GeslachtsNaam = _faker.PickRandom(DutchDataSets.Achternamen),
             Geslacht = geslacht,
             Geboortedatum = DateOnly.FromDateTime(_faker.Date.Between(DateTime.Now.AddYears(-80), DateTime.Now.AddYears(-18))),
             Emailadres = _faker.Internet.Email(),
@@ -217,7 +221,9 @@ public sealed class ZaakFaker
             KvkNummer = _faker.Random.Replace("########"),
             Vestigingsnummer = _faker.Random.Replace("############"),
             Bedrijfsnaam = _faker.PickRandom(DutchDataSets.Bedrijfsnamen),
-            Rechtsvorm = _faker.PickRandom(DutchDataSets.Rechtsvormen),
+            Rechtsvorm = GenerateRechtsvorm(),
+            Ingangsdatum = DateOnly.FromDateTime(_faker.Date.Past(30)),
+            Vestigingstype = _faker.Random.Bool(0.8f) ? "hoofdvestiging" : "nevenvestiging",
             Emailadres = _faker.Internet.Email(),
             Telefoonnummer = GenerateDutchPhoneNumber(),
             TelefoonnummerAlternatief = _faker.Random.Bool(0.2f) ? GenerateDutchPhoneNumber() : null,
@@ -227,6 +233,12 @@ public sealed class ZaakFaker
             HandmatigToegevoegd = _faker.Random.Bool(0.15f),
             Adressen = [GenerateAdres(AdresType.VestigingsAdresBedrijf)]
         };
+    }
+
+    private Rechtsvorm GenerateRechtsvorm()
+    {
+        var naam = _faker.PickRandom(DutchDataSets.Rechtsvormen);
+        return new Rechtsvorm { Naam = naam, Code = naam.ToUpperInvariant().Replace(" ", "_") };
     }
 
     private Adres GenerateAdres(AdresType type = AdresType.VerblijfAdresPersoon)
@@ -241,7 +253,7 @@ public sealed class ZaakFaker
             Postcode = $"{_faker.Random.Int(1000, 9999)}{_faker.Random.String2(2, "ABCDEFGHJKLMNPRSTUVWXYZ")}",
             Plaatsnaam = _faker.PickRandom(DutchDataSets.Plaatsnamen),
             BuitenlandsAdres = false,
-            Land = new Land { Code = "NL", Naam = "Nederland" }
+            Land = new Land { Naam = "Nederland", Actief = true, GbaCode = "6030" }
         };
     }
 
