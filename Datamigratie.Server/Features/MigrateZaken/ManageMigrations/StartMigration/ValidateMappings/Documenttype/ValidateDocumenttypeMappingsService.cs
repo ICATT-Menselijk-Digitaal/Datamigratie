@@ -8,24 +8,15 @@ namespace Datamigratie.Server.Features.MigrateZaken.ManageMigrations.StartMigrat
 
 public interface IValidateDocumenttypeMappingsService
 {
-    Task<(bool IsValid, Dictionary<string, Uri> Mappings)> ValidateAndGetDocumenttypeMappings(DetZaaktypeDetail detZaaktype);
+    Task<(bool IsValid, Dictionary<string, Uri> Mappings)> ValidateAndGetDocumenttypeMappings(DetZaaktypeDetail detZaaktype, Guid zaaktypeVersieMappingId);
 }
 
 public class ValidateDocumenttypeMappingsService(
     DatamigratieDbContext dbContext,
     ILogger<ValidateDocumenttypeMappingsService> logger) : IValidateDocumenttypeMappingsService
 {
-    public async Task<(bool IsValid, Dictionary<string, Uri> Mappings)> ValidateAndGetDocumenttypeMappings(DetZaaktypeDetail detZaaktype)
+    public async Task<(bool IsValid, Dictionary<string, Uri> Mappings)> ValidateAndGetDocumenttypeMappings(DetZaaktypeDetail detZaaktype, Guid zaaktypeVersieMappingId)
     {
-        var zaaktypenMapping = await dbContext.Mappings
-            .FirstOrDefaultAsync(m => m.DetZaaktypeId == detZaaktype.FunctioneleIdentificatie);
-
-        if (zaaktypenMapping == null)
-        {
-            logger.LogWarning("No zaaktype mapping found for zaaktype {DetZaaktypeFunctioneleIdentificatie}", detZaaktype.FunctioneleIdentificatie);
-            return (false, new Dictionary<string, Uri>());
-        }
-
         var documenttypen = detZaaktype.Documenttypen?.ToList() ?? [];
 
         if (documenttypen.Count == 0)
@@ -34,7 +25,7 @@ public class ValidateDocumenttypeMappingsService(
         }
 
         var documenttypeMappings = await dbContext.DocumenttypeMappings
-            .Where(m => m.ZaaktypeVersieMapping.ZaaktypenMappingId == zaaktypenMapping.Id)
+            .Where(m => m.ZaaktypeVersieMappingId == zaaktypeVersieMappingId)
             .ToListAsync();
 
         var missingDocumenttypen = documenttypen

@@ -183,8 +183,14 @@ namespace Datamigratie.Data.Migrations
                     b.Property<string>("OzZaaknummer")
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("OzZaaktypeVersieId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime>("ProcessedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("SelectielijstJaar")
+                        .HasColumnType("integer");
 
                     b.Property<int?>("StatusCode")
                         .HasColumnType("integer");
