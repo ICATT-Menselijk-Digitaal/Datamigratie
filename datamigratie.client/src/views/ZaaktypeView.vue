@@ -22,70 +22,50 @@
   <template v-if="zaaktypeMapping">
     <h3>Mapping</h3>
 
+    <p>
+      Elke zaak wordt gemigreerd met de versie van het Open Zaak zaaktype die hoort bij het
+      selectielijstjaar van de zaak. Vul de mappings in voor elk selectielijstjaar.
+    </p>
+
     <auto-selecter v-if="featureFlags.showTestHelpers" />
 
-    <status-mapping-section
-      :mapping-id="zaaktypeMapping.id"
-      :det-zaaktype="zaaktypeMapping.detZaaktype"
-      :oz-zaaktype="zaaktypeMapping.ozZaaktype"
-      :disabled="isThisMigrationRunning"
-      @update:complete="statusMappingsComplete = $event"
-    />
+    <div role="tablist" aria-label="Selectielijstjaar" class="versie-tabs">
+      <button
+        v-for="versie in zaaktypeMapping.versies"
+        :key="versie.id"
+        :id="`versie-tab-${versie.id}`"
+        type="button"
+        role="tab"
+        :aria-selected="versie.selectielijstJaar === actiefJaar"
+        :aria-controls="`versie-panel-${versie.id}`"
+        @click="kiesJaar(versie.selectielijstJaar)"
+      >
+        Selectielijst {{ versie.selectielijstJaar }}
+        <img
+          v-if="!versieComplete[versie.id]"
+          src="@/assets/bi-exclamation-circle-fill.svg"
+          alt="Niet compleet"
+          class="warning-icon"
+        />
+      </button>
+    </div>
 
-    <resultaattype-mapping-section
-      :mapping-id="zaaktypeMapping.id"
-      :det-zaaktype="zaaktypeMapping.detZaaktype"
-      :oz-zaaktype="zaaktypeMapping.ozZaaktype"
-      :disabled="isThisMigrationRunning"
-      @update:complete="resultaattypeMappingsComplete = $event"
-    />
-
-    <besluittype-mapping-section
-      :mapping-id="zaaktypeMapping.id"
-      :det-zaaktype="zaaktypeMapping.detZaaktype"
-      :oz-zaaktype="zaaktypeMapping.ozZaaktype"
-      :disabled="isThisMigrationRunning"
-      @update:complete="besluittypeMappingsComplete = $event"
-    />
-
-    <publicatie-niveau-mapping-section
-      :mapping-id="zaaktypeMapping.id"
-      :det-zaaktype="zaaktypeMapping.detZaaktype"
-      :oz-zaaktype="zaaktypeMapping.ozZaaktype"
-      :disabled="isThisMigrationRunning"
-      @update:complete="publicatieNiveauMappingsComplete = $event"
-    />
-
-    <documenttype-mapping-section
-      :mapping-id="zaaktypeMapping.id"
-      :det-zaaktype="zaaktypeMapping.detZaaktype"
-      :oz-zaaktype="zaaktypeMapping.ozZaaktype"
-      :disabled="isThisMigrationRunning"
-      @update:complete="documenttypeMappingsComplete = $event"
-    />
-
-    <vertrouwelijkheid-mapping-section
-      :mapping-id="zaaktypeMapping.id"
-      :det-zaaktype="zaaktypeMapping.detZaaktype"
-      :oz-zaaktype="zaaktypeMapping.ozZaaktype"
-      :disabled="isThisMigrationRunning"
-      @update:complete="vertrouwelijkheidMappingsComplete = $event"
-    />
-
-    <pdf-informatieobjecttype-mapping-section
-      :mapping-id="zaaktypeMapping.id"
-      :oz-zaaktype="zaaktypeMapping.ozZaaktype"
-      :disabled="isThisMigrationRunning"
-      @update:complete="generatedPdfMappingComplete = $event"
-    />
-
-    <roltype-mapping-section
-      :mapping-id="zaaktypeMapping.id"
-      :det-zaaktype="zaaktypeMapping.detZaaktype"
-      :oz-zaaktype="zaaktypeMapping.ozZaaktype"
-      :disabled="isThisMigrationRunning"
-      @update:complete="roltypeMappingsComplete = $event"
-    />
+    <!-- every version stays mounted, so the tabs know whether each version is complete -->
+    <div
+      v-for="versie in zaaktypeMapping.versies"
+      v-show="versie.selectielijstJaar === actiefJaar"
+      :key="versie.id"
+      :id="`versie-panel-${versie.id}`"
+      role="tabpanel"
+      :aria-labelledby="`versie-tab-${versie.id}`"
+    >
+      <zaaktype-versie-mappings
+        :versie="versie"
+        :det-zaaktype="zaaktypeMapping.detZaaktype"
+        :disabled="isThisMigrationRunning"
+        @update:complete="versieComplete[versie.id] = $event"
+      />
+    </div>
 
     <menu class="reset" v-if="!error && !isThisMigrationRunning && canStartMigration">
       <li>
@@ -102,17 +82,10 @@
 
 <script setup lang="ts">
 import { computed, ref, onMounted } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import AlertInline from "@/components/AlertInline.vue";
-import StatusMappingSection from "@/components/StatusMappingSection.vue";
-import BesluittypeMappingSection from "@/components/BesluittypeMappingSection.vue";
 import MigrerenButton from "@/components/MigrerenButton.vue";
-import ResultaattypeMappingSection from "@/components/ResultaattypeMappingSection.vue";
-import PublicatieNiveauMappingSection from "@/components/PublicatieNiveauMappingSection.vue";
-import DocumenttypeMappingSection from "@/components/DocumenttypeMappingSection.vue";
-import VertrouwelijkheidMappingSection from "@/components/VertrouwelijkheidMappingSection.vue";
-import PdfInformatieobjecttypeMappingSection from "@/components/PdfInformatieobjecttypeMappingSection.vue";
-import RoltypeMappingSection from "@/components/RoltypeMappingSection.vue";
+import ZaaktypeVersieMappings from "@/components/ZaaktypeVersieMappings.vue";
 import MigrationHistoryTable from "@/components/MigrationHistoryTable.vue";
 import ZaaktypeMappingSection, {
   type ZaaktypeMappingModel
@@ -125,19 +98,24 @@ import AutoSelecter from "@/components/AutoSelecter.vue";
 const { detZaaktypeId } = defineProps<{ detZaaktypeId: string }>();
 
 const route = useRoute();
+const router = useRouter();
 const search = computed(() => String(route.query.search || "").trim());
 
 const zaaktypeMapping = ref<ZaaktypeMappingModel>();
 const detZaaktypeNaam = ref<string>("");
 
-const statusMappingsComplete = ref(false);
-const resultaattypeMappingsComplete = ref(false);
-const besluittypeMappingsComplete = ref(false);
-const publicatieNiveauMappingsComplete = ref(false);
-const documenttypeMappingsComplete = ref(false);
-const vertrouwelijkheidMappingsComplete = ref(false);
-const generatedPdfMappingComplete = ref(false);
-const roltypeMappingsComplete = ref(false);
+// The selected selectielijst year is kept in the url (?jaar=2017), so a link or refresh shows the same tab
+const actiefJaar = computed(() => {
+  const versies = zaaktypeMapping.value?.versies ?? [];
+  const jaar = Number(route.query.jaar);
+  return versies.some((v) => v.selectielijstJaar === jaar) ? jaar : versies[0]?.selectielijstJaar;
+});
+
+const kiesJaar = (jaar: number) =>
+  router.replace({ query: { ...route.query, jaar: String(jaar) } });
+
+// Whether all mappings of a version are complete, per version id
+const versieComplete = ref<Record<string, boolean>>({});
 
 const { error, migration } = useMigration();
 const isThisMigrationRunning = computed(
@@ -156,17 +134,11 @@ onMounted(() => {
   checkGeneralConfig();
 });
 
-const allIsComplete = computed(
-  () =>
-    statusMappingsComplete.value &&
-    besluittypeMappingsComplete.value &&
-    resultaattypeMappingsComplete.value &&
-    publicatieNiveauMappingsComplete.value &&
-    documenttypeMappingsComplete.value &&
-    vertrouwelijkheidMappingsComplete.value &&
-    generatedPdfMappingComplete.value &&
-    roltypeMappingsComplete.value
-);
+// A migration can only start when every version is fully mapped, like the backend validates
+const allIsComplete = computed(() => {
+  const versies = zaaktypeMapping.value?.versies ?? [];
+  return versies.length > 0 && versies.every((v) => versieComplete.value[v.id]);
+});
 
 const canStartMigration = computed(
   () => allIsComplete.value && migration.value?.status !== MigrationStatus.inProgress
@@ -186,6 +158,33 @@ const canStartMigration = computed(
 
   p {
     margin-block-end: var(--spacing-default);
+  }
+}
+
+.versie-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-small);
+  border-block-end: 1px solid var(--border);
+  margin-block-end: var(--spacing-default);
+
+  button {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-small);
+    margin: 0;
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+
+    &[aria-selected="false"] {
+      background-color: var(--accent-bg);
+      color: var(--text);
+    }
+  }
+
+  .warning-icon {
+    width: 1em;
+    height: 1em;
   }
 }
 

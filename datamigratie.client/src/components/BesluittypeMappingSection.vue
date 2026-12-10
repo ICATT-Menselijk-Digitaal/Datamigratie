@@ -47,7 +47,7 @@ type SaveBesluittypeMappingsRequest = {
 };
 
 interface Props {
-  mappingId: string;
+  zaaktypeVersieId: string;
   detZaaktype: DETZaaktype;
   ozZaaktype: OZZaaktype;
   disabled: boolean;
@@ -101,7 +101,7 @@ const fetchMappings = async () => {
   isLoading.value = true;
   try {
     mappingsFromServer.value = await get<BesluittypeMappingsResponse[]>(
-      `/api/mappings/${props.mappingId}/besluittypen`
+      `/api/mappings/versies/${props.zaaktypeVersieId}/besluittypen`
     );
   } catch (error) {
     toast.add({ text: `Fout bij ophalen van de besluittype mappings - ${error}`, type: "error" });
@@ -121,7 +121,7 @@ const saveMappings = async () => {
         ozBesluittypeId: targetId
       }));
 
-    await post(`/api/mappings/${props.mappingId}/besluittypen`, {
+    await post(`/api/mappings/versies/${props.zaaktypeVersieId}/besluittypen`, {
       mappings: mappingsToSave
     } as SaveBesluittypeMappingsRequest);
 
@@ -142,7 +142,7 @@ const handleCancel = () => {
 
 // trigger fetching mappings whenever the mapping id or target zaaktype changes
 watch(
-  [() => props.mappingId, () => props.ozZaaktype],
+  [() => props.zaaktypeVersieId, () => props.ozZaaktype],
   () => {
     fetchMappings();
   },

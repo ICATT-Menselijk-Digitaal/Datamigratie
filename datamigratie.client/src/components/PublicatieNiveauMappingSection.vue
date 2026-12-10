@@ -47,7 +47,7 @@ type SavePublicatieNiveauMappingsRequest = {
 };
 
 interface Props {
-  mappingId: string;
+  zaaktypeVersieId: string;
   detZaaktype: DETZaaktype;
   ozZaaktype: OZZaaktype;
   disabled: boolean;
@@ -91,7 +91,7 @@ const fetchMappings = async () => {
   isLoading.value = true;
   try {
     mappingsFromServer.value = await get<PublicatieNiveauMappingResponse[]>(
-      `/api/mappings/${props.mappingId}/publicatieniveaus`
+      `/api/mappings/versies/${props.zaaktypeVersieId}/publicatieniveaus`
     );
   } catch (error) {
     toast.add({ text: `Fout bij ophalen van de publicatieniveau mappings - ${error}`, type: "error" });
@@ -111,7 +111,7 @@ const saveMappings = async () => {
         ozVertrouwelijkheidaanduiding: targetId
       }));
 
-    await post(`/api/mappings/${props.mappingId}/publicatieniveaus`, {
+    await post(`/api/mappings/versies/${props.zaaktypeVersieId}/publicatieniveaus`, {
       mappings: mappingsToSave
     } as SavePublicatieNiveauMappingsRequest);
 
@@ -135,7 +135,7 @@ const handleCancel = () => {
 
 // trigger fetching mappings whenever the mapping id or target zaaktype changes
 watch(
-  [() => props.mappingId, () => props.ozZaaktype],
+  [() => props.zaaktypeVersieId, () => props.ozZaaktype],
   () => {
     fetchMappings();
   },
