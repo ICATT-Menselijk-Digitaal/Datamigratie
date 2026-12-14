@@ -11,6 +11,25 @@ namespace Datamigratie.Data.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
+            // The zaaktype mappings can't be converted: they now need the OZ identificatie and catalogus, and the per-zaaktype
+            // mappings move to a zaaktype version per selectielijst year. So they are removed and users map their zaaktypen again.
+            // Data this change doesn't touch is kept: RsinConfigurations, the global DocumentstatusMappings, and the migration
+            // history (Migrations and MigrationRecords only get new nullable columns).
+            // Runs in the migration transaction, so a failing migration rolls the removal back as well.
+            migrationBuilder.Sql("""
+                TRUNCATE TABLE
+                    "Mappings",
+                    "StatusMappings",
+                    "ResultaattypeMappings",
+                    "RoltypeMappings",
+                    "DocumenttypeMappings",
+                    "BesluittypeMappings",
+                    "PdfInformatieobjecttypeMappings",
+                    "VertrouwelijkheidMappings",
+                    "PublicatieNiveauMappings"
+                RESTART IDENTITY;
+                """);
+
             migrationBuilder.DropForeignKey(
                 name: "FK_BesluittypeMappings_Mappings_ZaaktypenMappingId",
                 table: "BesluittypeMappings");
