@@ -51,6 +51,7 @@ namespace Datamigratie.Server.Config
 
             services.AddScoped<IStartMigrationService, StartMigrationService>();
             services.AddScoped<IBuildMigrationQueueItemService, BuildMigrationQueueItemService>();
+            services.AddScoped<IGetSelectielijstGrondslagService, GetSelectielijstGrondslagService>();
             services.AddScoped<IGetMigrationHistoryService, GetMigrationHistoryService>();
             services.AddScoped<IGetMigrationRecordsService, GetMigrationRecordsService>();
             services.AddScoped<IShowStatusMappingsService, ShowStatusMappingsService>();

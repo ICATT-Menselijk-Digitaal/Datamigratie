@@ -88,24 +88,36 @@ public class MigrateRollenTests
         return mock;
     }
 
-    private static Datamigratie.Server.Features.MigrateZaken.MigrateZaak.Models.Mappers CreateMapping(Dictionary<DetRolType, Uri>? roltypeMappings = null, string rsin = "123456789") =>
-        new()
+    private static List<ZaaktypeVersieMappers> CreateMapping(Dictionary<DetRolType, Uri>? roltypeMappings = null, string rsin = "123456789") =>
+    [
+        new ZaaktypeVersieMappers
         {
-            DocumentMapper = new(rsin, [], [], []),
-            ZaakMapper = new(rsin, new Uri("https://example.com"), new()
+            SelectielijstJaar = 2020,
+            OzZaaktypeVersieId = Guid.Empty,
+            Grondslag = new()
             {
-                { false, ZaakVertrouwelijkheidaanduiding.openbaar },
-                { true, ZaakVertrouwelijkheidaanduiding.vertrouwelijk }
-            }, new OzZaakKenmerk { Kenmerk = "test", Bron = "Datamigratie" }),
-            BesluitMapper = new(rsin, []),
-            PdfMapper = new(rsin, new Uri("https://example.com")),
-            ResultaatMapper = new([]),
-            StatusMapper = new([]),
-            RolMapper = new(roltypeMappings ?? new()
+                ProcestypeNummer = 6,
+                SelectielijstklassePerDetResultaat = new Dictionary<string, string> { ["Ingewilligd"] = "6.1" }
+            },
+            Mappers = new()
             {
-                { DetRolType.behandelaar, new Uri(BehandelaarRoltypeUrl) }
-            })
-        };
+                DocumentMapper = new(rsin, [], [], []),
+                ZaakMapper = new(rsin, new Uri("https://example.com"), new()
+                {
+                    { false, ZaakVertrouwelijkheidaanduiding.openbaar },
+                    { true, ZaakVertrouwelijkheidaanduiding.vertrouwelijk }
+                }, new OzZaakKenmerk { Kenmerk = "test", Bron = "Datamigratie" }),
+                BesluitMapper = new(rsin, []),
+                PdfMapper = new(rsin, new Uri("https://example.com")),
+                ResultaatMapper = new([]),
+                StatusMapper = new([]),
+                RolMapper = new(roltypeMappings ?? new()
+                {
+                    { DetRolType.behandelaar, new Uri(BehandelaarRoltypeUrl) }
+                })
+            }
+        }
+    ];
 
     private static DetZaak CreateDetZaak(string? behandelaar = "medewerker-123") =>
         new()
@@ -117,7 +129,9 @@ public class MigrateRollenTests
             Startdatum = new DateOnly(2024, 1, 1),
             Streefdatum = new DateOnly(2024, 12, 31),
             CreatieDatumTijd = DateTimeOffset.UtcNow,
-            Historie = []
+            Historie = [],
+            Resultaat = new DetResultaat { Naam = "Ingewilligd", Actief = true },
+            ArchiveerGegevens = new DetArchiveerGegevens { SelectielijstItemNaam = "6.1 2020 Ingewilligd" }
         };
 
     [Fact]
