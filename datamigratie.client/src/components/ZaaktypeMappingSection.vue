@@ -54,28 +54,18 @@
 
 <script setup lang="ts">
 import { detService, type DETZaaktype } from "@/services/detService";
-import { ozService, type OZZaaktype, type OzZaaktypeOptie } from "@/services/ozService";
-import type { SaveZaaktypeMapping, ZaaktypeMapping } from "@/types/datamigratie";
+import { ozService, type OzZaaktypeOptie } from "@/services/ozService";
+import type {
+  SaveZaaktypeMapping,
+  ZaaktypeMapping,
+  ZaaktypeMappingModel
+} from "@/types/datamigratie";
 import { get, post, put, swallow404 } from "@/utils/fetchWrapper";
 import { onMounted, ref, watch } from "vue";
 import SimpleSpinner from "./SimpleSpinner.vue";
 import toast from "./toast/toast";
 import ZaaktypeChangeConfirmationModal from "./ZaaktypeChangeConfirmationModal.vue";
 import { useConfirmDialog } from "@vueuse/core";
-
-/** A version of the mapped OZ zaaktype, with the OZ types of that version */
-export type ZaaktypeVersieModel = {
-  id: string;
-  selectielijstJaar: number;
-  ozZaaktype: OZZaaktype;
-};
-
-export type ZaaktypeMappingModel = {
-  id: string;
-  detZaaktype: DETZaaktype;
-  /** One per selectielijst year, ordered by year */
-  versies: ZaaktypeVersieModel[];
-};
 
 const props = defineProps<{
   detZaaktypeId: string;
@@ -166,27 +156,36 @@ watch(
   { immediate: true }
 );
 
+// Counts the loads of the versions, so a slow, older load can't overwrite the result of a newer one
+let versiesLoad = 0;
+
 watch(
   [zaaktypeMapping, detZaaktype],
   async ([mapping, detZaaktype]) => {
     if (mapping && detZaaktype) {
       selectedZaaktypeKey.value = mappingKey(mapping);
+      const load = ++versiesLoad;
       isLoading.value = true;
       try {
-        model.value = {
-          id: mapping.id,
-          detZaaktype,
-          versies: await Promise.all(
-            mapping.versies.map(async ({ id, selectielijstJaar, ozZaaktypeVersieId }) => ({
-              id,
-              selectielijstJaar,
-              ozZaaktype: await ozService.getZaaktypeById(ozZaaktypeVersieId)
-            }))
-          )
-        };
+        const versies = await Promise.all(
+          mapping.versies.map(async ({ id, selectielijstJaar, ozZaaktypeVersieId }) => ({
+            id,
+            selectielijstJaar,
+            ozZaaktype: await ozService.getZaaktypeById(ozZaaktypeVersieId)
+          }))
+        );
+        if (load !== versiesLoad) return;
+        model.value = { id: mapping.id, detZaaktype, versies };
       } catch (error) {
+        if (load !== versiesLoad) return;
+        // don't keep showing the versions of the previous mapping
+        model.value = undefined;
+        toast.add({
+          text: `Fout bij ophalen van de versies van het Open Zaak zaaktype - ${error}`,
+          type: "error"
+        });
       } finally {
-        isLoading.value = false;
+        if (load === versiesLoad) isLoading.value = false;
       }
     }
   },
@@ -194,7 +193,11 @@ watch(
 );
 
 onMounted(async () => {
-  ozZaaktypes.value = await ozService.getAllZaaktypes();
+  try {
+    ozZaaktypes.value = await ozService.getAllZaaktypes();
+  } catch (error) {
+    toast.add({ text: `Fout bij ophalen van de Open Zaak zaaktypes - ${error}`, type: "error" });
+  }
 });
 
 function handleCancel() {

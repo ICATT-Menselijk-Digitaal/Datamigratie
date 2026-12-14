@@ -1,12 +1,16 @@
 import { get, post, swallow404 } from "@/utils/fetchWrapper";
 import type { OZZaaktype } from "@/services/ozService";
-
-/** A zaaktype version to copy mappings from or to */
-export type CopyVersie = {
-  id: string;
-  selectielijstJaar: number;
-  ozZaaktype: OZZaaktype;
-};
+import type {
+  BesluittypeMapping,
+  DocumenttypeMapping,
+  PdfInformatieobjecttypeMapping,
+  PublicatieNiveauMapping,
+  ResultaattypeMapping,
+  RoltypeMapping,
+  StatusMapping,
+  VertrouwelijkheidMapping,
+  ZaaktypeVersieModel
+} from "@/types/datamigratie";
 
 /** A mapping that was not copied, because the target version has no matching OZ type */
 export type SkippedMapping = {
@@ -15,10 +19,20 @@ export type SkippedMapping = {
   reden: string;
 };
 
+/** A category whose mappings could not be read or saved; its mappings in the target are unchanged */
+export type FailedCategorie = {
+  categorie: string;
+  fout: string;
+};
+
 export type CopyMappingsResult = {
   copied: number;
   skipped: SkippedMapping[];
+  failed: FailedCategorie[];
 };
+
+/** The result of one category; a category is saved in a single request, so it either fails or not */
+type CategorieResult = { copied: number; skipped: SkippedMapping[] };
 
 type Translation = { value: string } | { reden: string };
 
@@ -30,7 +44,9 @@ type Translate = (
   doelJaar: number
 ) => Translation;
 
-const normalize = (omschrijving: string) => omschrijving.trim().toLocaleLowerCase();
+// "Zaak  afgerond " and "zaak afgerond" are the same omschrijving
+const normalize = (omschrijving: string) =>
+  omschrijving.trim().replace(/\s+/g, " ").toLocaleLowerCase();
 
 /**
  * OZ types (statustype, resultaattype, ...) differ per version, so they are matched on omschrijving.
@@ -76,20 +92,6 @@ type ListCategorie<T> = {
   withDoelValue: (mapping: T, value: string) => T;
   translate: Translate;
 };
-
-type StatusMapping = { detStatusNaam: string; ozStatustypeId: string };
-type ResultaattypeMapping = { detResultaattypeNaam: string; ozResultaattypeId: string };
-type BesluittypeMapping = { detBesluittypeNaam: string; ozBesluittypeId: string };
-type PublicatieNiveauMapping = {
-  detPublicatieNiveau: string;
-  ozVertrouwelijkheidaanduiding: string;
-};
-type DocumenttypeMapping = { detDocumenttypeNaam: string; ozInformatieobjecttypeUrl: string };
-type VertrouwelijkheidMapping = {
-  detVertrouwelijkheid: boolean;
-  ozVertrouwelijkheidaanduiding: string;
-};
-type RoltypeMapping = { detRol: string; alleenPdf: boolean; ozRoltypeUrl: string | null };
 
 const statussen: ListCategorie<StatusMapping> = {
   naam: "Status",
@@ -165,9 +167,9 @@ const versieUrl = (versieId: string, path: string) => `/api/mappings/versies/${v
 
 async function copyList<T>(
   categorie: ListCategorie<T>,
-  bron: CopyVersie,
-  doel: CopyVersie
-): Promise<CopyMappingsResult> {
+  bron: ZaaktypeVersieModel,
+  doel: ZaaktypeVersieModel
+): Promise<CategorieResult> {
   const [bronMappings, doelMappings] = await Promise.all([
     get<T[]>(versieUrl(bron.id, categorie.path)),
     get<T[]>(versieUrl(doel.id, categorie.path))
@@ -214,12 +216,12 @@ async function copyList<T>(
   return { copied, skipped };
 }
 
-type PdfInformatieobjecttypeMapping = { ozInformatieobjecttypeId: string };
+const pdfInformatieobjecttypeNaam = "PDF informatieobjecttype";
 
 async function copyPdfInformatieobjecttype(
-  bron: CopyVersie,
-  doel: CopyVersie
-): Promise<CopyMappingsResult> {
+  bron: ZaaktypeVersieModel,
+  doel: ZaaktypeVersieModel
+): Promise<CategorieResult> {
   const path = "informatieobjecttype";
   const mapping = await get<PdfInformatieobjecttypeMapping>(versieUrl(bron.id, path)).catch(
     swallow404
@@ -239,7 +241,7 @@ async function copyPdfInformatieobjecttype(
       copied: 0,
       skipped: [
         {
-          categorie: "PDF informatieobjecttype",
+          categorie: pdfInformatieobjecttypeNaam,
           bron: "Zaakgegevens PDF",
           reden: translation.reden
         }
@@ -255,24 +257,33 @@ async function copyPdfInformatieobjecttype(
  * Copies all mappings of one zaaktype version to another. OZ types are matched on omschrijving,
  * because every version has its own OZ types. Mappings without a match are skipped and returned,
  * and the target keeps its current value for those.
+ * Every category is copied on its own: when one fails, the others are still copied and reported.
  */
 export async function copyMappings(
-  bron: CopyVersie,
-  doel: CopyVersie
+  bron: ZaaktypeVersieModel,
+  doel: ZaaktypeVersieModel
 ): Promise<CopyMappingsResult> {
-  const results = await Promise.all([
-    copyList(statussen, bron, doel),
-    copyList(resultaattypen, bron, doel),
-    copyList(besluittypen, bron, doel),
-    copyList(publicatieNiveaus, bron, doel),
-    copyList(documenttypen, bron, doel),
-    copyList(vertrouwelijkheid, bron, doel),
-    copyPdfInformatieobjecttype(bron, doel),
-    copyList(roltypen, bron, doel)
-  ]);
+  const categorieen: [string, () => Promise<CategorieResult>][] = [
+    [statussen.naam, () => copyList(statussen, bron, doel)],
+    [resultaattypen.naam, () => copyList(resultaattypen, bron, doel)],
+    [besluittypen.naam, () => copyList(besluittypen, bron, doel)],
+    [publicatieNiveaus.naam, () => copyList(publicatieNiveaus, bron, doel)],
+    [documenttypen.naam, () => copyList(documenttypen, bron, doel)],
+    [vertrouwelijkheid.naam, () => copyList(vertrouwelijkheid, bron, doel)],
+    [pdfInformatieobjecttypeNaam, () => copyPdfInformatieobjecttype(bron, doel)],
+    [roltypen.naam, () => copyList(roltypen, bron, doel)]
+  ];
 
-  return {
-    copied: results.reduce((total, r) => total + r.copied, 0),
-    skipped: results.flatMap((r) => r.skipped)
-  };
+  const results = await Promise.allSettled(categorieen.map(([, copy]) => copy()));
+
+  const result: CopyMappingsResult = { copied: 0, skipped: [], failed: [] };
+  results.forEach((settled, index) => {
+    if (settled.status === "fulfilled") {
+      result.copied += settled.value.copied;
+      result.skipped.push(...settled.value.skipped);
+    } else {
+      result.failed.push({ categorie: categorieen[index][0], fout: String(settled.reason) });
+    }
+  });
+  return result;
 }

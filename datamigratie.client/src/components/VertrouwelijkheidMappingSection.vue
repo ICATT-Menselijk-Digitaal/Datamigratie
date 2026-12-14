@@ -30,16 +30,12 @@ import MappingGrid, { type MappingItem, type Mapping } from "@/components/Mappin
 import toast from "@/components/toast/toast";
 import { get, post } from "@/utils/fetchWrapper";
 import type { OZZaaktype } from "@/services/ozService";
+import type { VertrouwelijkheidMapping } from "@/types/datamigratie";
 import type { DETZaaktype } from "@/services/detService";
 
 type VertrouwelijkheidMappingItem = {
   detVertrouwelijkheid: boolean;
   ozVertrouwelijkheidaanduiding: string | null;
-};
-
-type VertrouwelijkheidMappingResponse = {
-  detVertrouwelijkheid: boolean;
-  ozVertrouwelijkheidaanduiding: string;
 };
 
 type SaveVertrouwelijkheidMappingsRequest = {
@@ -75,7 +71,7 @@ const fetchMappings = async () => {
   isLoading.value = true;
   try {
     mappingsModel.value = (
-      await get<VertrouwelijkheidMappingResponse[]>(
+      await get<VertrouwelijkheidMapping[]>(
         `/api/mappings/versies/${props.zaaktypeVersieId}/vertrouwelijkheid`
       )
     ).map((m) => ({
@@ -147,6 +143,7 @@ watchEffect(() => {
   });
 
   allMapped.value = isMappingComplete;
-  emit("update:complete", isMappingComplete && allMapped.value);
+  // only report once the mappings are loaded, so the parent knows when completeness is known
+  if (!isLoading.value) emit("update:complete", isMappingComplete);
 });
 </script>

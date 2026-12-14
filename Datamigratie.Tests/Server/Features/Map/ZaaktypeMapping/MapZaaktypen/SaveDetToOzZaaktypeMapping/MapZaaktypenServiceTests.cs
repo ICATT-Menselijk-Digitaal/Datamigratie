@@ -171,6 +171,23 @@ public class MapZaaktypenServiceTests
         Assert.Empty(await _context.Mappings.ToListAsync());
     }
 
+    [Theory]
+    [InlineData(typeof(HttpRequestException))]
+    [InlineData(typeof(TaskCanceledException))]
+    public async Task CreateZaaktypenMapping_ThrowsUserMessage_WhenSelectielijstApiCantBeReached(Type exceptionType)
+    {
+        var unreachable = $"{SelectielijstBaseUrl}/{Guid.NewGuid()}";
+        _selectielijst.Setup(c => c.GetProcestype(new Uri(unreachable), It.IsAny<CancellationToken>()))
+            .ThrowsAsync((Exception)Activator.CreateInstance(exceptionType)!);
+        var versie = Versie("ZT-001", unreachable, new DateOnly(2022, 1, 1));
+        SetupOzZaaktype(versie);
+
+        var exception = await Assert.ThrowsAsync<ZaaktypeVersiesException>(() => CreateService().CreateZaaktypenMapping(DetZaaktypeId, versie.Identificatie, CatalogusId));
+
+        Assert.Contains("Selectielijst API is niet bereikbaar", exception.Message);
+        Assert.Empty(await _context.Mappings.ToListAsync());
+    }
+
     [Fact]
     public async Task CreateZaaktypenMapping_Throws_WhenSelectielijstProcestypeIsUnknown()
     {

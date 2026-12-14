@@ -32,10 +32,21 @@ export type OzRoltype = {
   omschrijving: string;
 };
 
+/** The selectielijst procestype of a zaaktype version, e.g. 6 "Verzoeken behandelen" of 2017 */
+export type OzZaaktypeProcestype = {
+  nummer: number;
+  naam: string;
+  jaar: number;
+};
+
 export type OZZaaktype = {
   id: string;
   identificatie: string;
   omschrijving: string;
+  /** ISO date (yyyy-mm-dd); in the OpenZaak admin it equals the start of the version's validity */
+  versiedatum: string;
+  /** Empty when the Selectielijst API couldn't provide it */
+  selectielijstProcestype?: OzZaaktypeProcestype | null;
   statustypes?: OzStatustype[];
   resultaattypen?: OzResultaattype[];
   informatieobjecttypen?: OzInformatieobjecttype[];

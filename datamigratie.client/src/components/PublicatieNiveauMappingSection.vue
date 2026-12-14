@@ -30,16 +30,12 @@ import MappingGrid, { type MappingItem, type Mapping } from "@/components/Mappin
 import toast from "@/components/toast/toast";
 import type { DETZaaktype } from "@/services/detService";
 import type { OZZaaktype } from "@/services/ozService";
+import type { PublicatieNiveauMapping } from "@/types/datamigratie";
 import { get, post } from "@/utils/fetchWrapper";
 
 type PublicatieNiveauMappingItem = {
   detPublicatieNiveau: string;
   ozVertrouwelijkheidaanduiding: string | null;
-};
-
-type PublicatieNiveauMappingResponse = {
-  detPublicatieNiveau: string;
-  ozVertrouwelijkheidaanduiding: string;
 };
 
 type SavePublicatieNiveauMappingsRequest = {
@@ -59,7 +55,7 @@ const emit = defineEmits<{
   (e: "update:complete", value: boolean): void;
 }>();
 
-const mappingsFromServer = ref<PublicatieNiveauMappingResponse[]>([]);
+const mappingsFromServer = ref<PublicatieNiveauMapping[]>([]);
 
 const validMappings = computed(() =>
   (props.detZaaktype.publicatieNiveauOptions ?? []).map((option) => ({
@@ -73,13 +69,10 @@ const validMappings = computed(() =>
 const isLoading = ref(false);
 
 const allMapped = computed(
-  () =>
-    validMappings.value.length > 0 && validMappings.value.every(({ targetId }) => targetId)
+  () => validMappings.value.length > 0 && validMappings.value.every(({ targetId }) => targetId)
 );
 
-const sourceItems = computed<MappingItem[]>(
-  () => props.detZaaktype.publicatieNiveauOptions ?? []
-);
+const sourceItems = computed<MappingItem[]>(() => props.detZaaktype.publicatieNiveauOptions ?? []);
 
 const targetItems = computed<MappingItem[]>(
   () => props.ozZaaktype.ozDocumentVertrouwelijkheidaanduidingen ?? []
@@ -90,11 +83,14 @@ const mappingsModel = ref<Mapping[]>([]);
 const fetchMappings = async () => {
   isLoading.value = true;
   try {
-    mappingsFromServer.value = await get<PublicatieNiveauMappingResponse[]>(
+    mappingsFromServer.value = await get<PublicatieNiveauMapping[]>(
       `/api/mappings/versies/${props.zaaktypeVersieId}/publicatieniveaus`
     );
   } catch (error) {
-    toast.add({ text: `Fout bij ophalen van de publicatieniveau mappings - ${error}`, type: "error" });
+    toast.add({
+      text: `Fout bij ophalen van de publicatieniveau mappings - ${error}`,
+      type: "error"
+    });
     throw error;
   } finally {
     isLoading.value = false;
@@ -147,5 +143,8 @@ watch(validMappings, (value) => {
   mappingsModel.value = value;
 });
 
-watch(allMapped, (v) => emit("update:complete", v));
+// only report once the mappings are loaded, so the parent knows when completeness is known
+watch([allMapped, isLoading], ([complete, loading]) => {
+  if (!loading) emit("update:complete", complete);
+});
 </script>

@@ -50,10 +50,7 @@ import SimpleSpinner from "@/components/SimpleSpinner.vue";
 import toast from "@/components/toast/toast";
 import { get, post, swallow404 } from "@/utils/fetchWrapper";
 import type { OZZaaktype } from "@/services/ozService";
-
-type PdfInformatieobjecttypeMappingResponse = {
-  ozInformatieobjecttypeId: string;
-};
+import type { PdfInformatieobjecttypeMapping } from "@/types/datamigratie";
 
 interface Props {
   zaaktypeVersieId: string;
@@ -86,7 +83,7 @@ const initiallyExpanded = ref(true);
 const fetchMapping = async () => {
   isLoading.value = true;
   try {
-    const response = await get<PdfInformatieobjecttypeMappingResponse>(
+    const response = await get<PdfInformatieobjecttypeMapping>(
       `/api/mappings/versies/${props.zaaktypeVersieId}/informatieobjecttype`
     ).catch(swallow404);
 
@@ -138,12 +135,9 @@ watch(
   { immediate: true }
 );
 
-watch(isMapped, (value) => {
-  emit("update:complete", value && !isEditing.value);
-});
-
-watch(isEditing, (value) => {
-  emit("update:complete", isMapped.value && !value);
+// only report once the mapping is loaded, so the parent knows when completeness is known
+watch([isMapped, isEditing, isLoading], ([mapped, editing, loading]) => {
+  if (!loading) emit("update:complete", mapped && !editing);
 });
 </script>
 
