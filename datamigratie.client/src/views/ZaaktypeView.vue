@@ -61,6 +61,7 @@
     >
       <zaaktype-versie-mappings
         :versie="versie"
+        :andere-versies="zaaktypeMapping.versies.filter((v) => v.id !== versie.id)"
         :det-zaaktype="zaaktypeMapping.detZaaktype"
         :disabled="isThisMigrationRunning"
         @update:complete="versieComplete[versie.id] = $event"
