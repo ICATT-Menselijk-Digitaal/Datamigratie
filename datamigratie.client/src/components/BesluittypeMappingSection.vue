@@ -30,16 +30,12 @@ import MappingGrid, { type MappingItem, type Mapping } from "@/components/Mappin
 import toast from "@/components/toast/toast";
 import type { DetBesluittype, DETZaaktype } from "@/services/detService";
 import type { OZZaaktype } from "@/services/ozService";
+import type { BesluittypeMapping } from "@/types/datamigratie";
 import { get, post } from "@/utils/fetchWrapper";
 
 type BesluittypeMappingItem = {
   detBesluittypeNaam: string;
   ozBesluittypeId: string | null;
-};
-
-type BesluittypeMappingsResponse = {
-  detBesluittypeNaam: string;
-  ozBesluittypeId: string;
 };
 
 type SaveBesluittypeMappingsRequest = {
@@ -100,7 +96,7 @@ const mappingsModel = ref<Mapping[]>([]);
 const fetchMappings = async () => {
   isLoading.value = true;
   try {
-    mappingsFromServer.value = await get<BesluittypeMappingsResponse[]>(
+    mappingsFromServer.value = await get<BesluittypeMapping[]>(
       `/api/mappings/versies/${props.zaaktypeVersieId}/besluittypen`
     );
   } catch (error) {
@@ -154,5 +150,8 @@ watch(validMappings, (v) => {
   mappingsModel.value = v;
 });
 
-watch(isComplete, (v) => emit("update:complete", v), { immediate: true });
+// only report once the mappings are loaded, so the parent knows when completeness is known
+watch([isComplete, isLoading], ([complete, loading]) => {
+  if (!loading) emit("update:complete", complete);
+});
 </script>

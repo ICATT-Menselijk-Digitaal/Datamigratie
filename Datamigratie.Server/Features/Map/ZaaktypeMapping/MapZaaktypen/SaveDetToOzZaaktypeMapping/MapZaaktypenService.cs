@@ -1,7 +1,9 @@
 ﻿using Datamigratie.Common.Config;
 using Datamigratie.Common.Services.Det;
 using Datamigratie.Common.Services.OpenZaak;
+using Datamigratie.Common.Services.OpenZaak.Models;
 using Datamigratie.Common.Services.Selectielijst;
+using Datamigratie.Common.Services.Selectielijst.Models;
 using Datamigratie.Data;
 using Datamigratie.Data.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -93,7 +95,7 @@ namespace Datamigratie.Server.Features.Map.ZaaktypeMapping.MapZaaktypen.SaveDetT
                     $"Zaaktype '{identificatie}' heeft geen gepubliceerde versie in de opgegeven catalogus.");
             }
 
-            var versiesMetJaar = new List<(int Jaar, Guid VersieId, DateOnly BeginGeldigheid)>();
+            var versiesMetJaar = new List<(int Jaar, OzZaaktype Versie)>();
             var jaarPerProcestype = new Dictionary<string, int>();
 
             // iterate through all versions, IGNORING those without a selectielijst procestype
@@ -103,14 +105,14 @@ namespace Datamigratie.Server.Features.Map.ZaaktypeMapping.MapZaaktypen.SaveDetT
 
                 if (!jaarPerProcestype.TryGetValue(procestypeUrl, out var jaar))
                 {
-                    var procestype = await selectielijstApiClient.GetProcestype(new Uri(procestypeUrl))
+                    var procestype = await GetProcestypeAsync(procestypeUrl)
                         ?? throw new ZaaktypeVersiesException(
                             $"Het selectielijst procestype '{procestypeUrl}' van zaaktype '{identificatie}' is niet gevonden in de Selectielijst API.");
                     jaar = procestype.Jaar;
                     jaarPerProcestype[procestypeUrl] = jaar;
                 }
 
-                versiesMetJaar.Add((jaar, versie.Id, versie.BeginGeldigheid));
+                versiesMetJaar.Add((jaar, versie));
             }
 
             if (versiesMetJaar.Count == 0)
@@ -121,15 +123,32 @@ namespace Datamigratie.Server.Features.Map.ZaaktypeMapping.MapZaaktypen.SaveDetT
 
             return [.. versiesMetJaar
                 .GroupBy(v => v.Jaar)
-                // Published versions of a zaaktype never overlap in validity, so the latest start is the newest version
-                .Select(jaarGroep => jaarGroep.MaxBy(v => v.BeginGeldigheid))
-                .OrderBy(v => v.Jaar)
-                .Select(v => new ZaaktypeVersieMapping
+                .OrderBy(jaarGroep => jaarGroep.Key)
+                .Select(jaarGroep => new ZaaktypeVersieMapping
                 {
                     ZaaktypenMappingId = zaaktypenMappingId,
-                    SelectielijstJaar = v.Jaar,
-                    OzZaaktypeVersieId = v.VersieId
+                    SelectielijstJaar = jaarGroep.Key,
+                    OzZaaktypeVersieId = jaarGroep.Select(v => v.Versie).Newest().Id
                 })];
+        }
+
+        /// <summary>
+        /// Gets the procestype from the Selectielijst API.
+        /// </summary>
+        /// <returns>The procestype, or null if the Selectielijst API does not know the URL</returns>
+        /// <exception cref="ZaaktypeVersiesException">The Selectielijst API can't be reached or returns an error</exception>
+        private async Task<SelectielijstProcestype?> GetProcestypeAsync(string procestypeUrl)
+        {
+            try
+            {
+                return await selectielijstApiClient.GetProcestype(new Uri(procestypeUrl));
+            }
+            // HttpClient reports a timeout as a TaskCanceledException
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                throw new ZaaktypeVersiesException(
+                    "De Selectielijst API is niet bereikbaar, daardoor kan het selectielijstjaar van de zaaktypeversies niet worden bepaald. Probeer het later opnieuw.");
+            }
         }
 
         private async Task RemoveVersiesWithMappingsAsync(Guid zaaktypenMappingId)

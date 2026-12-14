@@ -26,7 +26,7 @@ Heeft een zaaktype voor een jaar meerdere gepubliceerde versies, dan gebruikt de
 ## Koppelen en mappen in de DMT
 
 1. Koppel het e-Suite-zaaktype aan het OpenZaak-zaaktype. De lijst toont elk OpenZaak-zaaktype één keer, ook als het meerdere versies heeft.
-2. De DMT toont per selectielijstjaar een tabblad, bijvoorbeeld **Selectielijst 2017** en **Selectielijst 2020**. Elk tabblad hoort bij de nieuwste versie van dat jaar.
+2. De DMT toont per selectielijstjaar een tabblad, bijvoorbeeld **Selectielijst 2017** en **Selectielijst 2020**. Elk tabblad hoort bij de nieuwste versie van dat jaar, en toont de versiedatum, de geldigheid en het selectielijst-procestype van die versie.
 3. Vul in **elk** tabblad alle mappings in. Een tabblad met een waarschuwingsicoon is nog niet compleet. De migratie kan pas starten als alle tabbladen compleet zijn.
 4. Map het resultaat op het resultaattype waarvan de selectielijstklasse past bij de zaken van dat jaar. Een verkeerde resultaatmapping geeft per zaak een foutmelding (zie hieronder).
 
@@ -36,6 +36,8 @@ Met **Mappings kopiëren van** bovenaan een tabblad neem je de mappings van een 
 
 - Mappings zonder match worden overgeslagen en onder de knop getoond. Vul die zelf in.
 - Bestaande mappings van het doeljaar worden overschreven als er een match is. Mappings zonder match blijven staan.
+- Wijzigingen in het tabblad die nog niet zijn opgeslagen, gaan bij het kopiëren verloren.
+- Elk onderdeel (statussen, resultaattypen, ...) wordt apart gekopieerd. Mislukt een onderdeel, dan toont de DMT welk onderdeel; de andere onderdelen zijn wel gekopieerd. Kopieer opnieuw om het mislukte onderdeel alsnog over te nemen.
 - Controleer na het kopiëren vooral de **resultaattypen**: de selectielijstklasse kan per jaar verschillen.
 
 ## Migreren per zaak

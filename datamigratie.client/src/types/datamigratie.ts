@@ -1,5 +1,8 @@
 // Shared types for the Datamigratie application
 
+import type { DETZaaktype } from "@/services/detService";
+import type { OZZaaktype } from "@/services/ozService";
+
 export type ZaaktypeOptionItem = {
   id: string;
   name: string;
@@ -29,6 +32,47 @@ export type SaveZaaktypeMapping = {
   ozZaaktypeIdentificatie: string;
   ozCatalogusId: string;
 };
+
+/** A version of the mapped OZ zaaktype, with the OZ types of that version */
+export type ZaaktypeVersieModel = {
+  id: string;
+  selectielijstJaar: number;
+  ozZaaktype: OZZaaktype;
+};
+
+export type ZaaktypeMappingModel = {
+  id: string;
+  detZaaktype: DETZaaktype;
+  /** One per selectielijst year, ordered by year */
+  versies: ZaaktypeVersieModel[];
+};
+
+// The saved mappings of one zaaktype version, as the api/mappings/versies/{id}/... endpoints return them
+
+export type StatusMapping = { detStatusNaam: string; ozStatustypeId: string };
+
+export type ResultaattypeMapping = { detResultaattypeNaam: string; ozResultaattypeId: string };
+
+export type BesluittypeMapping = { detBesluittypeNaam: string; ozBesluittypeId: string };
+
+export type PublicatieNiveauMapping = {
+  detPublicatieNiveau: string;
+  ozVertrouwelijkheidaanduiding: string;
+};
+
+export type DocumenttypeMapping = {
+  detDocumenttypeNaam: string;
+  ozInformatieobjecttypeUrl: string;
+};
+
+export type VertrouwelijkheidMapping = {
+  detVertrouwelijkheid: boolean;
+  ozVertrouwelijkheidaanduiding: string;
+};
+
+export type RoltypeMapping = { detRol: string; alleenPdf: boolean; ozRoltypeUrl: string | null };
+
+export type PdfInformatieobjecttypeMapping = { ozInformatieobjecttypeId: string };
 
 export const MigrationStatus = Object.freeze({
   none: "None",

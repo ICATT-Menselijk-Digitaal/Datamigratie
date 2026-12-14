@@ -30,18 +30,13 @@ import MappingGrid, { type MappingItem, type Mapping } from "@/components/Mappin
 import toast from "@/components/toast/toast";
 import type { DETZaaktype } from "@/services/detService";
 import type { OZZaaktype } from "@/services/ozService";
+import type { RoltypeMapping } from "@/types/datamigratie";
 import { get, post } from "@/utils/fetchWrapper";
 
 const ALLEEN_PDF_ID = "alleen_pdf";
 const ALLEEN_PDF_ITEM: MappingItem = { id: ALLEEN_PDF_ID, name: "Alleen PDF" };
 
 type RoltypeMappingItem = {
-  detRol: string;
-  alleenPdf: boolean;
-  ozRoltypeUrl: string | null;
-};
-
-type RoltypeMappingResponse = {
   detRol: string;
   alleenPdf: boolean;
   ozRoltypeUrl: string | null;
@@ -64,7 +59,7 @@ const emit = defineEmits<{
   (e: "update:complete", value: boolean): void;
 }>();
 
-const mappingsFromServer = ref<RoltypeMappingResponse[]>([]);
+const mappingsFromServer = ref<RoltypeMapping[]>([]);
 const isLoading = ref(false);
 
 const validMappings = computed(() =>
@@ -94,7 +89,7 @@ const mappingsModel = ref<Mapping[]>([]);
 const fetchMappings = async () => {
   isLoading.value = true;
   try {
-    mappingsFromServer.value = await get<RoltypeMappingResponse[]>(
+    mappingsFromServer.value = await get<RoltypeMapping[]>(
       `/api/mappings/versies/${props.zaaktypeVersieId}/roltypen`
     );
   } catch (error) {
@@ -155,5 +150,8 @@ watch(validMappings, (value) => {
   mappingsModel.value = value;
 });
 
-watch(allMapped, (v) => emit("update:complete", v));
+// only report once the mappings are loaded, so the parent knows when completeness is known
+watch([allMapped, isLoading], ([complete, loading]) => {
+  if (!loading) emit("update:complete", complete);
+});
 </script>

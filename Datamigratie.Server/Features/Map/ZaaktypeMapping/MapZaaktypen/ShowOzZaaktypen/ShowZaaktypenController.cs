@@ -19,8 +19,7 @@ namespace Datamigratie.Server.Features.Map.ZaaktypeMapping.MapZaaktypen.ShowOzZa
 
             return zaaktypen
                 .GroupBy(z => (z.Identificatie, z.Catalogus))
-                // Published versions of a zaaktype never overlap in validity, so the latest start is the newest version
-                .Select(versies => versies.MaxBy(z => z.BeginGeldigheid)!)
+                .Select(versies => versies.Newest())
                 .Select(newest => new OzZaaktypeOptie
                 {
                     Identificatie = newest.Identificatie,

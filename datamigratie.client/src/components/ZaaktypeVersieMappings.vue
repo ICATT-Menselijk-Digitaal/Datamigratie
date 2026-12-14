@@ -4,7 +4,7 @@
     :doel="versie"
     :bronnen="andereVersies"
     :disabled="disabled"
-    @copied="reloadKey++"
+    @copied="reload"
   />
 
   <!-- a new key remounts the sections, so they show the copied mappings -->
@@ -77,7 +77,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import type { DETZaaktype } from "@/services/detService";
-import type { ZaaktypeVersieModel } from "@/components/ZaaktypeMappingSection.vue";
+import type { ZaaktypeVersieModel } from "@/types/datamigratie";
 import StatusMappingSection from "@/components/StatusMappingSection.vue";
 import ResultaattypeMappingSection from "@/components/ResultaattypeMappingSection.vue";
 import BesluittypeMappingSection from "@/components/BesluittypeMappingSection.vue";
@@ -102,29 +102,42 @@ defineProps<{
 const reloadKey = ref(0);
 
 const emit = defineEmits<{
-  (e: "update:complete", complete: boolean): void;
+  /** undefined while not every section has loaded yet */
+  (e: "update:complete", complete: boolean | undefined): void;
 }>();
 
-const statusMappingsComplete = ref(false);
-const resultaattypeMappingsComplete = ref(false);
-const besluittypeMappingsComplete = ref(false);
-const publicatieNiveauMappingsComplete = ref(false);
-const documenttypeMappingsComplete = ref(false);
-const vertrouwelijkheidMappingsComplete = ref(false);
-const generatedPdfMappingComplete = ref(false);
-const roltypeMappingsComplete = ref(false);
+// undefined until the section has loaded and reported whether it is complete
+const statusMappingsComplete = ref<boolean>();
+const resultaattypeMappingsComplete = ref<boolean>();
+const besluittypeMappingsComplete = ref<boolean>();
+const publicatieNiveauMappingsComplete = ref<boolean>();
+const documenttypeMappingsComplete = ref<boolean>();
+const vertrouwelijkheidMappingsComplete = ref<boolean>();
+const generatedPdfMappingComplete = ref<boolean>();
+const roltypeMappingsComplete = ref<boolean>();
 
-const allIsComplete = computed(
-  () =>
-    statusMappingsComplete.value &&
-    besluittypeMappingsComplete.value &&
-    resultaattypeMappingsComplete.value &&
-    publicatieNiveauMappingsComplete.value &&
-    documenttypeMappingsComplete.value &&
-    vertrouwelijkheidMappingsComplete.value &&
-    generatedPdfMappingComplete.value &&
-    roltypeMappingsComplete.value
+const sectionsComplete = [
+  statusMappingsComplete,
+  resultaattypeMappingsComplete,
+  besluittypeMappingsComplete,
+  publicatieNiveauMappingsComplete,
+  documenttypeMappingsComplete,
+  vertrouwelijkheidMappingsComplete,
+  generatedPdfMappingComplete,
+  roltypeMappingsComplete
+];
+
+const allIsComplete = computed(() =>
+  sectionsComplete.some((complete) => complete.value === undefined)
+    ? undefined
+    : sectionsComplete.every((complete) => complete.value)
 );
+
+// the remounted sections report again once they have loaded the copied mappings
+function reload() {
+  sectionsComplete.forEach((complete) => (complete.value = undefined));
+  reloadKey.value++;
+}
 
 watch(allIsComplete, (complete) => emit("update:complete", complete), { immediate: true });
 </script>

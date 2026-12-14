@@ -29,6 +29,12 @@
 
     <auto-selecter v-if="featureFlags.showTestHelpers" />
 
+    <alert-inline v-if="!zaaktypeMapping.versies.length" type="warning">
+      Het gekoppelde Open Zaak zaaktype heeft geen gepubliceerde versie met een selectielijstjaar.
+      Publiceer in Open Zaak een versie met een selectielijst procestype en koppel het zaaktype
+      opnieuw.
+    </alert-inline>
+
     <div role="tablist" aria-label="Selectielijstjaar" class="versie-tabs">
       <button
         v-for="versie in zaaktypeMapping.versies"
@@ -42,7 +48,7 @@
       >
         Selectielijst {{ versie.selectielijstJaar }}
         <img
-          v-if="!versieComplete[versie.id]"
+          v-if="versieComplete[versie.id] === false"
           src="@/assets/bi-exclamation-circle-fill.svg"
           alt="Niet compleet"
           class="warning-icon"
@@ -59,9 +65,20 @@
       role="tabpanel"
       :aria-labelledby="`versie-tab-${versie.id}`"
     >
+      <dl class="versie-details">
+        <dt>Versiedatum</dt>
+        <dd>{{ formatDate(versie.ozZaaktype.versiedatum) }}</dd>
+
+        <dt>Geldig</dt>
+        <dd>{{ geldigheid(versie.ozZaaktype) }}</dd>
+
+        <dt>Selectielijst procestype</dt>
+        <dd>{{ procestype(versie) }}</dd>
+      </dl>
+
       <zaaktype-versie-mappings
         :versie="versie"
-        :andere-versies="zaaktypeMapping.versies.filter((v) => v.id !== versie.id)"
+        :andere-versies="andereVersies[versie.id] ?? []"
         :det-zaaktype="zaaktypeMapping.detZaaktype"
         :disabled="isThisMigrationRunning"
         @update:complete="versieComplete[versie.id] = $event"
@@ -88,12 +105,16 @@ import AlertInline from "@/components/AlertInline.vue";
 import MigrerenButton from "@/components/MigrerenButton.vue";
 import ZaaktypeVersieMappings from "@/components/ZaaktypeVersieMappings.vue";
 import MigrationHistoryTable from "@/components/MigrationHistoryTable.vue";
-import ZaaktypeMappingSection, {
-  type ZaaktypeMappingModel
-} from "@/components/ZaaktypeMappingSection.vue";
+import ZaaktypeMappingSection from "@/components/ZaaktypeMappingSection.vue";
 import { useMigration } from "@/composables/migration-store";
 import { useGeneralConfig } from "@/composables/use-general-config";
-import { MigrationStatus } from "@/types/datamigratie";
+import {
+  MigrationStatus,
+  type ZaaktypeMappingModel,
+  type ZaaktypeVersieModel
+} from "@/types/datamigratie";
+import type { OZZaaktype } from "@/services/ozService";
+import { formatDate } from "@/utils/dateFormatter";
 import { featureFlags } from "@/config/featureFlags";
 import AutoSelecter from "@/components/AutoSelecter.vue";
 const { detZaaktypeId } = defineProps<{ detZaaktypeId: string }>();
@@ -115,8 +136,26 @@ const actiefJaar = computed(() => {
 const kiesJaar = (jaar: number) =>
   router.replace({ query: { ...route.query, jaar: String(jaar) } });
 
-// Whether all mappings of a version are complete, per version id
-const versieComplete = ref<Record<string, boolean>>({});
+// Whether all mappings of a version are complete, per version id; undefined while the version is loading
+const versieComplete = ref<Record<string, boolean | undefined>>({});
+
+// The versions each version can copy its mappings from, per version id
+const andereVersies = computed<Record<string, ZaaktypeVersieModel[]>>(() => {
+  const versies = zaaktypeMapping.value?.versies ?? [];
+  return Object.fromEntries(versies.map((v) => [v.id, versies.filter((a) => a.id !== v.id)]));
+});
+
+const geldigheid = ({ beginGeldigheid, eindeGeldigheid }: OZZaaktype) =>
+  eindeGeldigheid
+    ? `${formatDate(beginGeldigheid)} t/m ${formatDate(eindeGeldigheid)}`
+    : `vanaf ${formatDate(beginGeldigheid)}`;
+
+const procestype = ({ ozZaaktype, selectielijstJaar }: ZaaktypeVersieModel) => {
+  const procestype = ozZaaktype.selectielijstProcestype;
+  return procestype
+    ? `${procestype.nummer} ${procestype.naam} (${procestype.jaar})`
+    : `Niet beschikbaar (selectielijst ${selectielijstJaar})`;
+};
 
 const { error, migration } = useMigration();
 const isThisMigrationRunning = computed(
@@ -138,7 +177,7 @@ onMounted(() => {
 // A migration can only start when every version is fully mapped, like the backend validates
 const allIsComplete = computed(() => {
   const versies = zaaktypeMapping.value?.versies ?? [];
-  return versies.length > 0 && versies.every((v) => versieComplete.value[v.id]);
+  return versies.length > 0 && versies.every((v) => versieComplete.value[v.id] === true);
 });
 
 const canStartMigration = computed(
@@ -186,6 +225,21 @@ const canStartMigration = computed(
   .warning-icon {
     width: 1em;
     height: 1em;
+  }
+}
+
+.versie-details {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--spacing-small) var(--spacing-default);
+  margin-block: 0 var(--spacing-large);
+
+  dt {
+    font-weight: 600;
+  }
+
+  dd {
+    margin: 0;
   }
 }
 

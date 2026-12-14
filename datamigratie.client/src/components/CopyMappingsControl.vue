@@ -14,6 +14,23 @@
     </div>
   </form>
 
+  <alert-inline v-if="failed.length" type="warning">
+    <div class="skipped-mappings">
+      <div>
+        <p>
+          Deze mappings konden niet worden gekopieerd. De mappings van selectielijst
+          {{ doel.selectielijstJaar }} zijn hiervoor niet gewijzigd. Probeer het opnieuw.
+        </p>
+        <ul>
+          <li v-for="item in failed" :key="item.categorie">
+            {{ item.categorie }}: {{ item.fout }}
+          </li>
+        </ul>
+      </div>
+      <button type="button" class="secondary" @click="failed = []">Sluiten</button>
+    </div>
+  </alert-inline>
+
   <alert-inline v-if="skipped.length" type="warning">
     <div class="skipped-mappings">
       <div>
@@ -39,7 +56,8 @@
     </p>
     <p>
       <strong>Let op:</strong> bestaande mappings van selectielijst
-      {{ doel.selectielijstJaar }} worden overschreven waar een match is gevonden.
+      {{ doel.selectielijstJaar }} worden overschreven waar een match is gevonden. Wijzigingen in
+      dit tabblad die nog niet zijn opgeslagen, gaan verloren.
     </p>
   </prompt-modal>
 </template>
@@ -51,12 +69,17 @@ import AlertInline from "@/components/AlertInline.vue";
 import PromptModal from "@/components/PromptModal.vue";
 import SimpleSpinner from "@/components/SimpleSpinner.vue";
 import toast from "@/components/toast/toast";
-import { copyMappings, type CopyVersie, type SkippedMapping } from "@/services/copyMappingsService";
+import {
+  copyMappings,
+  type FailedCategorie,
+  type SkippedMapping
+} from "@/services/copyMappingsService";
+import type { ZaaktypeVersieModel } from "@/types/datamigratie";
 
 const props = defineProps<{
-  doel: CopyVersie;
+  doel: ZaaktypeVersieModel;
   /** The other versions of the zaaktype, to copy from */
-  bronnen: CopyVersie[];
+  bronnen: ZaaktypeVersieModel[];
   disabled: boolean;
 }>();
 
@@ -68,6 +91,7 @@ const selectId = useId();
 const bronId = ref("");
 const isCopying = ref(false);
 const skipped = ref<SkippedMapping[]>([]);
+const failed = ref<FailedCategorie[]>([]);
 const confirmDialog = useConfirmDialog();
 
 const gekozenBron = computed(() => props.bronnen.find((v) => v.id === bronId.value));
@@ -89,17 +113,24 @@ async function copy() {
 
   isCopying.value = true;
   skipped.value = [];
+  failed.value = [];
   try {
     const result = await copyMappings(bron, props.doel);
     skipped.value = result.skipped;
-    toast.add({
-      text: `${result.copied} mappings gekopieerd van selectielijst ${bron.selectielijstJaar}.`
-    });
-  } catch (error) {
-    toast.add({ text: `Fout bij kopiëren van de mappings - ${error}`, type: "error" });
+    failed.value = result.failed;
+    toast.add(
+      result.failed.length
+        ? {
+            text: `${result.copied} mappings gekopieerd van selectielijst ${bron.selectielijstJaar}, maar niet alles kon worden gekopieerd.`,
+            type: "error"
+          }
+        : {
+            text: `${result.copied} mappings gekopieerd van selectielijst ${bron.selectielijstJaar}.`
+          }
+    );
   } finally {
     isCopying.value = false;
-    // also after an error: some categories may have been saved already
+    // also after a failed category: the other categories have been saved
     emit("copied");
   }
 }
