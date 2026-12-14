@@ -66,11 +66,11 @@
       :aria-labelledby="`versie-tab-${versie.id}`"
     >
       <dl class="versie-details">
+        <dt>Open Zaak zaaktype UUID</dt>
+        <dd>{{ versie.ozZaaktype.id }}</dd>
+
         <dt>Versiedatum</dt>
         <dd>{{ formatDate(versie.ozZaaktype.versiedatum) }}</dd>
-
-        <dt>Geldig</dt>
-        <dd>{{ geldigheid(versie.ozZaaktype) }}</dd>
 
         <dt>Selectielijst procestype</dt>
         <dd>{{ procestype(versie) }}</dd>
@@ -113,7 +113,6 @@ import {
   type ZaaktypeMappingModel,
   type ZaaktypeVersieModel
 } from "@/types/datamigratie";
-import type { OZZaaktype } from "@/services/ozService";
 import { formatDate } from "@/utils/dateFormatter";
 import { featureFlags } from "@/config/featureFlags";
 import AutoSelecter from "@/components/AutoSelecter.vue";
@@ -144,11 +143,6 @@ const andereVersies = computed<Record<string, ZaaktypeVersieModel[]>>(() => {
   const versies = zaaktypeMapping.value?.versies ?? [];
   return Object.fromEntries(versies.map((v) => [v.id, versies.filter((a) => a.id !== v.id)]));
 });
-
-const geldigheid = ({ beginGeldigheid, eindeGeldigheid }: OZZaaktype) =>
-  eindeGeldigheid
-    ? `${formatDate(beginGeldigheid)} t/m ${formatDate(eindeGeldigheid)}`
-    : `vanaf ${formatDate(beginGeldigheid)}`;
 
 const procestype = ({ ozZaaktype, selectielijstJaar }: ZaaktypeVersieModel) => {
   const procestype = ozZaaktype.selectielijstProcestype;

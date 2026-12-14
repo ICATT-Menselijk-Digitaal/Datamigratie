@@ -13,14 +13,10 @@ namespace Datamigratie.Server.Features.Map.ZaaktypeMapping.MapZaaktypeDetails.Sh
 
         public required string Omschrijving { get; set; }
 
-        public required DateOnly Versiedatum { get; set; }
-
-        public required DateOnly BeginGeldigheid { get; set; }
-
         /// <summary>
-        /// Null while the version is still valid.
+        /// The date the characteristics of this version became valid; the OpenZaak admin sets it to the start of validity.
         /// </summary>
-        public DateOnly? EindeGeldigheid { get; set; }
+        public required DateOnly Versiedatum { get; set; }
 
         /// <summary>
         /// The selectielijst procestype of this version; null when the version has none, or the Selectielijst API doesn't know it

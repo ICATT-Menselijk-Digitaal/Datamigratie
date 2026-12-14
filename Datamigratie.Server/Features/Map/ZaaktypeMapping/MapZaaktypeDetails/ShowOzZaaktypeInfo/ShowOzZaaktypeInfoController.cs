@@ -41,8 +41,6 @@ namespace Datamigratie.Server.Features.Map.ZaaktypeMapping.MapZaaktypeDetails.Sh
                 Roltypen = ozRoltypen,
                 Omschrijving = ozZaaktype.Omschrijving,
                 Versiedatum = ozZaaktype.Versiedatum,
-                BeginGeldigheid = ozZaaktype.BeginGeldigheid,
-                EindeGeldigheid = ozZaaktype.EindeGeldigheid,
                 SelectielijstProcestype = await GetProcestypeAsync(ozZaaktype.SelectielijstProcestype),
                 OzZaakVertrouwelijkheidaanduidingen = [.. MappingConstants.OzZaakVertrouwelijkheidaanduiding.Options],
                 OzDocumentVertrouwelijkheidaanduidingen = [.. MappingConstants.OzDocumentVertrouwelijkheidaanduiding.Options]

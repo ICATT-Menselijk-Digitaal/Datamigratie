@@ -49,7 +49,7 @@ public class ShowOzZaaktypeInfoControllerTests
     }
 
     [Fact]
-    public async Task GetZaaktype_ReturnsVersionDetailsAndSelectielijstProcestype()
+    public async Task GetZaaktype_ReturnsVersiedatumAndSelectielijstProcestype()
     {
         _selectielijst.Setup(c => c.GetProcestype(new Uri(Procestype2017), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new SelectielijstProcestype { Url = Procestype2017, Nummer = 6, Naam = "Verzoeken behandelen", Jaar = 2017 });
@@ -57,8 +57,6 @@ public class ShowOzZaaktypeInfoControllerTests
         var zaaktype = await GetZaaktype();
 
         Assert.Equal(new DateOnly(2018, 1, 1), zaaktype.Versiedatum);
-        Assert.Equal(new DateOnly(2018, 1, 2), zaaktype.BeginGeldigheid);
-        Assert.Equal(new DateOnly(2020, 12, 31), zaaktype.EindeGeldigheid);
         Assert.NotNull(zaaktype.SelectielijstProcestype);
         Assert.Equal(6, zaaktype.SelectielijstProcestype.Nummer);
         Assert.Equal("Verzoeken behandelen", zaaktype.SelectielijstProcestype.Naam);

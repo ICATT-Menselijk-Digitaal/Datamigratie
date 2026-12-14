@@ -21,12 +21,12 @@ Dit doet functioneel beheer in OpenZaak, voordat er gemigreerd wordt:
 3. Controleer bij elk resultaattype de **archiefactietermijn** (hoe lang, bijvoorbeeld 5 jaar) en de **afleidingswijze** van de brondatum (vanaf wanneer, bijvoorbeeld "afgehandeld": de einddatum van de zaak). OpenZaak berekent de archiefactiedatum alleen met deze twee velden. De bewaartermijn die bij de selectielijstklasse hoort, gebruikt OpenZaak niet. Staat de klasse op 6.3 (1 jaar) maar de archiefactietermijn op 5 jaar, dan wordt de datum einddatum + 5 jaar.
 4. Publiceer de versies. Conceptversies doen niet mee.
 
-Heeft een zaaktype voor een jaar meerdere gepubliceerde versies, dan gebruikt de DMT alleen de nieuwste (laatste begin geldigheid).
+Heeft een zaaktype voor een jaar meerdere gepubliceerde versies, dan gebruikt de DMT alleen de versie met de **laatste datum begin geldigheid**. Dat geldt ook als die datum in de toekomst ligt en de versie nu nog niet geldig is: de DMT kijkt niet naar de datum van vandaag. Publiceer een versie met een toekomstige begin geldigheid dus pas als de zaken van dat jaar ermee gemigreerd mogen worden.
 
 ## Koppelen en mappen in de DMT
 
 1. Koppel het e-Suite-zaaktype aan het OpenZaak-zaaktype. De lijst toont elk OpenZaak-zaaktype één keer, ook als het meerdere versies heeft.
-2. De DMT toont per selectielijstjaar een tabblad, bijvoorbeeld **Selectielijst 2017** en **Selectielijst 2020**. Elk tabblad hoort bij de nieuwste versie van dat jaar, en toont de versiedatum, de geldigheid en het selectielijst-procestype van die versie.
+2. De DMT toont per selectielijstjaar een tabblad, bijvoorbeeld **Selectielijst 2017** en **Selectielijst 2020**. Elk tabblad hoort bij de nieuwste versie van dat jaar, en toont de UUID, de versiedatum en het selectielijst-procestype van die versie.
 3. Vul in **elk** tabblad alle mappings in. Een tabblad met een waarschuwingsicoon is nog niet compleet. De migratie kan pas starten als alle tabbladen compleet zijn.
 4. Map het resultaat op het resultaattype waarvan de selectielijstklasse past bij de zaken van dat jaar. Een verkeerde resultaatmapping geeft per zaak een foutmelding (zie hieronder).
 

@@ -43,11 +43,8 @@ export type OZZaaktype = {
   id: string;
   identificatie: string;
   omschrijving: string;
-  /** ISO dates (yyyy-mm-dd) */
+  /** ISO date (yyyy-mm-dd); in the OpenZaak admin it equals the start of the version's validity */
   versiedatum: string;
-  beginGeldigheid: string;
-  /** Empty while the version is still valid */
-  eindeGeldigheid?: string | null;
   /** Empty when the Selectielijst API couldn't provide it */
   selectielijstProcestype?: OzZaaktypeProcestype | null;
   statustypes?: OzStatustype[];
