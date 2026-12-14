@@ -5,20 +5,29 @@ export type ZaaktypeOptionItem = {
   name: string;
 };
 
+/**
+ * One version of the mapped OZ zaaktype; the newest published version per selectielijst year.
+ * The per-version mappings are saved against its id.
+ */
+export type ZaaktypeVersie = {
+  id: string;
+  selectielijstJaar: number;
+  ozZaaktypeVersieId: string;
+};
+
 export type ZaaktypeMapping = {
   id: string;
   detZaaktypeId: string;
-  ozZaaktypeId: string;
+  ozZaaktypeIdentificatie: string;
+  ozCatalogusId: string;
+  /** Ordered by selectielijst year */
+  versies: ZaaktypeVersie[];
 };
 
-export type CreateZaaktypeMapping = {
-  detZaaktypeId: string;
-  ozZaaktypeId: string;
-};
-
-export type UpdateZaaktypeMapping = {
-  detZaaktypeId: string;
-  updatedOzZaaktypeId: string;
+/** Body of creating or updating a zaaktype mapping: the OZ zaaktype is identified by identificatie and catalogus */
+export type SaveZaaktypeMapping = {
+  ozZaaktypeIdentificatie: string;
+  ozCatalogusId: string;
 };
 
 export const MigrationStatus = Object.freeze({
@@ -57,6 +66,8 @@ export type MigrationRecordItem = {
   errorTitle?: string;
   errorDetails?: string;
   statusCode?: number;
+  /** The selectielijst year of the zaaktype version the zaak was migrated with; empty when no version was chosen */
+  selectielijstJaar?: number;
   processedAt: string;
 };
 

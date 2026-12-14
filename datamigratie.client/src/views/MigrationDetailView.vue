@@ -28,6 +28,7 @@
         <thead>
           <tr>
             <th>DET Zaaknummer</th>
+            <th>Selectielijstjaar</th>
             <th>Fout titel</th>
             <th>Fout details</th>
             <th>Status code</th>
@@ -36,6 +37,7 @@
         <tbody>
           <tr v-for="record in failedRecords" :key="record.id">
             <td>{{ record.detZaaknummer }}</td>
+            <td>{{ record.selectielijstJaar || "-" }}</td>
             <td>{{ record.errorTitle || "-" }}</td>
             <td class="error-details">
               <template v-if="!record.errorDetails">-</template>
@@ -65,12 +67,14 @@
         <thead>
           <tr>
             <th>DET Zaaknummer</th>
+            <th>Selectielijstjaar</th>
             <th>OpenZaak Zaaknummer</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="record in successfulRecords" :key="record.id">
             <td>{{ record.detZaaknummer }}</td>
+            <td>{{ record.selectielijstJaar || "-" }}</td>
             <td>{{ record.ozZaaknummer || "-" }}</td>
           </tr>
         </tbody>

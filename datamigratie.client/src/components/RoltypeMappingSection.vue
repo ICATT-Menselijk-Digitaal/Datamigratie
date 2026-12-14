@@ -52,7 +52,7 @@ type SaveRoltypeMappingsRequest = {
 };
 
 interface Props {
-  mappingId: string;
+  zaaktypeVersieId: string;
   detZaaktype: DETZaaktype;
   ozZaaktype: OZZaaktype;
   disabled: boolean;
@@ -95,7 +95,7 @@ const fetchMappings = async () => {
   isLoading.value = true;
   try {
     mappingsFromServer.value = await get<RoltypeMappingResponse[]>(
-      `/api/mappings/${props.mappingId}/roltypen`
+      `/api/mappings/versies/${props.zaaktypeVersieId}/roltypen`
     );
   } catch (error) {
     toast.add({
@@ -122,7 +122,7 @@ const saveMappings = async () => {
         } as RoltypeMappingItem;
       });
 
-    await post(`/api/mappings/${props.mappingId}/roltypen`, {
+    await post(`/api/mappings/versies/${props.zaaktypeVersieId}/roltypen`, {
       mappings: mappingsToSave
     } as SaveRoltypeMappingsRequest);
 
@@ -144,7 +144,7 @@ const handleCancel = () => {
 };
 
 watch(
-  [() => props.mappingId, () => props.ozZaaktype],
+  [() => props.zaaktypeVersieId, () => props.ozZaaktype],
   () => {
     fetchMappings();
   },
