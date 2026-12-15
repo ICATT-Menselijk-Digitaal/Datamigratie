@@ -2,15 +2,15 @@
   <form class="copy-mappings" @submit.prevent="copy">
     <label :for="selectId">Mappings kopiëren van</label>
     <div class="copy-mappings-controls">
-      <select :id="selectId" v-model="bronId" :disabled="disabled || isCopying" required>
+      <select :id="selectId" v-model="bronId" :disabled="disabled || isBusy" required>
         <option v-for="versie in bronnen" :key="versie.id" :value="versie.id">
           Selectielijst {{ versie.selectielijstJaar }}
         </option>
       </select>
-      <button type="submit" class="secondary" :disabled="disabled || isCopying || !bronId">
+      <button type="submit" class="secondary" :disabled="disabled || isBusy || !bronId">
         Kopiëren
       </button>
-      <simple-spinner v-if="isCopying" />
+      <simple-spinner v-if="isBusy" />
     </div>
   </form>
 
@@ -48,17 +48,35 @@
     </div>
   </alert-inline>
 
-  <prompt-modal :dialog="confirmDialog" cancel-text="Annuleren" confirm-text="Ja, kopiëren">
+  <prompt-modal
+    :dialog="confirmDialog"
+    cancel-text="Annuleren"
+    :confirm-text="overschreven.length ? 'Ja, overschrijven' : 'Ja, kopiëren'"
+  >
     <h2>Mappings kopiëren</h2>
     <p>
       De mappings van selectielijst {{ gekozenBron?.selectielijstJaar }} worden gekopieerd naar
       selectielijst {{ doel.selectielijstJaar }}. Open Zaak types worden gekoppeld op omschrijving.
+      Wijzigingen in dit tabblad die nog niet zijn opgeslagen, gaan verloren.
     </p>
-    <p>
-      <strong>Let op:</strong> bestaande mappings van selectielijst
-      {{ doel.selectielijstJaar }} worden overschreven waar een match is gevonden. Wijzigingen in
-      dit tabblad die nog niet zijn opgeslagen, gaan verloren.
-    </p>
+
+    <alert-inline v-if="overschreven.length" type="warning">
+      <p>
+        <strong>Let op:</strong> selectielijst {{ doel.selectielijstJaar }} heeft al mappings.
+        {{
+          overschreven.length === 1
+            ? "Deze mapping wordt"
+            : `Deze ${overschreven.length} mappings worden`
+        }}
+        overschreven door die van selectielijst {{ gekozenBron?.selectielijstJaar }}:
+      </p>
+      <ul>
+        <li v-for="(item, index) in overschreven" :key="index">
+          {{ item.categorie }} "{{ item.bron }}": nu "{{ item.van }}", wordt "{{ item.naar }}"
+        </li>
+      </ul>
+      <p>Weet je zeker dat je deze mappings wilt overschrijven?</p>
+    </alert-inline>
   </prompt-modal>
 </template>
 
@@ -71,7 +89,9 @@ import SimpleSpinner from "@/components/SimpleSpinner.vue";
 import toast from "@/components/toast/toast";
 import {
   copyMappings,
+  getOverwrittenMappings,
   type FailedCategorie,
+  type OverwrittenMapping,
   type SkippedMapping
 } from "@/services/copyMappingsService";
 import type { ZaaktypeVersieModel } from "@/types/datamigratie";
@@ -92,6 +112,10 @@ const emit = defineEmits<{
 const selectId = useId();
 const bronId = ref("");
 const isCopying = ref(false);
+// reading the existing mappings of the target, before the confirmation
+const isChecking = ref(false);
+const isBusy = computed(() => isCopying.value || isChecking.value);
+const overschreven = ref<OverwrittenMapping[]>([]);
 const skipped = ref<SkippedMapping[]>([]);
 const failed = ref<FailedCategorie[]>([]);
 const confirmDialog = useConfirmDialog();
@@ -109,6 +133,20 @@ watch(
 async function copy() {
   const bron = gekozenBron.value;
   if (!bron) return;
+
+  // an extra warning in the confirmation when existing mappings of the target would change
+  isChecking.value = true;
+  try {
+    overschreven.value = await getOverwrittenMappings(bron, props.doel);
+  } catch {
+    toast.add({
+      text: "De bestaande mappings konden niet worden gelezen. Probeer het opnieuw.",
+      type: "error"
+    });
+    return;
+  } finally {
+    isChecking.value = false;
+  }
 
   const { isCanceled } = await confirmDialog.reveal();
   if (isCanceled) return;

@@ -36,6 +36,7 @@ Met **Mappings kopiëren van** bovenaan een tabblad neem je de mappings van een 
 
 - Mappings zonder match worden overgeslagen en onder de knop getoond. Vul die zelf in.
 - Bestaande mappings van het doeljaar worden overschreven als er een match is. Mappings zonder match blijven staan.
+- Heeft het doeljaar al mappings die door het kopiëren veranderen, dan toont de DMT vooraf welke mappings worden overschreven, met de huidige en de nieuwe waarde, en vraagt of je dat zeker weet.
 - Wijzigingen in het tabblad die nog niet zijn opgeslagen, gaan bij het kopiëren verloren.
 - Elk onderdeel (statussen, resultaattypen, ...) wordt apart gekopieerd. Mislukt een onderdeel, dan toont de DMT welk onderdeel; de andere onderdelen zijn wel gekopieerd. Kopieer opnieuw om het mislukte onderdeel alsnog over te nemen.
 - Controleer na het kopiëren vooral de **resultaattypen**: de selectielijstklasse kan per jaar verschillen.
@@ -47,7 +48,7 @@ Voor elke zaak doet de DMT het volgende:
 1. Hij leest het selectielijstitem van de zaak, bijvoorbeeld `6.1 2017 Ingewilligd`: het nummer (`6.1`, ook met meer niveaus zoals `6.2.1`) en het jaar (`2017`).
 2. Hij kiest de zaaktypeversie van dat jaar en migreert de zaak met de mappings van dat tabblad.
 3. Hij controleert de grondslag:
-   - het domein van het nummer (`6`) is gelijk aan het procestype van de versie;
+   - het domein van het nummer (`6`) is gelijk aan het procestype van de zaaktypeversie;
    - de zaak heeft een resultaat en dat resultaat is gemapt;
    - de selectielijstklasse van het gemapte resultaattype is **exact** gelijk aan het nummer (`6.1` = `6.1`).
 
@@ -55,16 +56,16 @@ Klopt een van deze punten niet, dan wordt de zaak niet gemigreerd. In de migrati
 
 ### Foutmeldingen
 
-| Situatie | Wat te doen |
-|---|---|
-| De zaak heeft geen selectielijstitem | Brondata in de e-Suite aanvullen |
-| Het item bevat geen nummer zoals 6.1, of geen jaar | Brondata in de e-Suite controleren |
-| Het item bevat alleen een domein (6 in plaats van 6.1) | Brondata in de e-Suite controleren |
-| Het OpenZaak-zaaktype heeft geen versie voor het jaar | Versie voor dat jaar aanmaken in OpenZaak en opnieuw koppelen (zie beperkingen) |
-| Het domein past niet bij het procestype van de versie | Procestype van de versie of het item van de zaak controleren |
-| De zaak heeft geen resultaat | Brondata in de e-Suite controleren |
-| Het resultaat is niet gemapt | Resultaat mappen in het tabblad van dat jaar |
-| Het resultaattype heeft een andere selectielijstklasse | Resultaatmapping of selectielijstklasse van het resultaattype aanpassen |
+| Situatie                                               | Wat te doen                                                                     |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| De zaak heeft geen selectielijstitem                   | Brondata in de e-Suite aanvullen                                                |
+| Het item bevat geen nummer zoals 6.1, of geen jaar     | Brondata in de e-Suite controleren                                              |
+| Het item bevat alleen een domein (6 in plaats van 6.1) | Brondata in de e-Suite controleren                                              |
+| Het OpenZaak-zaaktype heeft geen versie voor het jaar  | Versie voor dat jaar aanmaken in OpenZaak en opnieuw koppelen (zie beperkingen) |
+| Het domein past niet bij het procestype van de versie  | Procestype van de versie of het item van de zaak controleren                    |
+| De zaak heeft geen resultaat                           | Brondata in de e-Suite controleren                                              |
+| Het resultaat is niet gemapt                           | Resultaat mappen in het tabblad van dat jaar                                    |
+| Het resultaattype heeft een andere selectielijstklasse | Resultaatmapping of selectielijstklasse van het resultaattype aanpassen         |
 
 ## Beperkingen
 
