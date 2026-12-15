@@ -65,24 +65,26 @@
       role="tabpanel"
       :aria-labelledby="`versie-tab-${versie.id}`"
     >
-      <dl class="versie-details">
-        <dt>Open Zaak zaaktype UUID</dt>
-        <dd>{{ versie.ozZaaktype.id }}</dd>
-
-        <dt>Versiedatum</dt>
-        <dd>{{ formatDate(versie.ozZaaktype.versiedatum) }}</dd>
-
-        <dt>Selectielijst procestype</dt>
-        <dd>{{ procestype(versie) }}</dd>
-      </dl>
-
       <zaaktype-versie-mappings
         :versie="versie"
         :andere-versies="andereVersies[versie.id] ?? []"
         :det-zaaktype="zaaktypeMapping.detZaaktype"
         :disabled="isThisMigrationRunning"
         @update:complete="versieComplete[versie.id] = $event"
-      />
+      >
+        <template #details>
+          <dl class="versie-details">
+            <dt>OpenZaak zaaktype versie UUID</dt>
+            <dd>{{ versie.ozZaaktype.id }}</dd>
+
+            <dt>Versiedatum</dt>
+            <dd>{{ formatDate(versie.ozZaaktype.versiedatum) }}</dd>
+
+            <dt>Selectielijst procestype</dt>
+            <dd>{{ procestype(versie) }}</dd>
+          </dl>
+        </template>
+      </zaaktype-versie-mappings>
     </div>
 
     <menu class="reset" v-if="!error && !isThisMigrationRunning && canStartMigration">
@@ -195,10 +197,12 @@ const canStartMigration = computed(
   }
 }
 
+// classic folder tabs: the selected tab has the page background and merges with the panel below it,
+// the other tabs are muted and sit behind the line
 .versie-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--spacing-small);
+  gap: var(--spacing-extrasmall);
   border-block-end: 1px solid var(--border);
   margin-block-end: var(--spacing-default);
 
@@ -206,13 +210,25 @@ const canStartMigration = computed(
     display: flex;
     align-items: center;
     gap: var(--spacing-small);
-    margin: 0;
-    border-end-start-radius: 0;
-    border-end-end-radius: 0;
+    margin: 0 0 -1px;
+    border: 1px solid var(--border);
+    border-radius: var(--standard-border-radius) var(--standard-border-radius) 0 0;
+    background-color: var(--accent-bg);
+    color: var(--text-light);
+    font-weight: normal;
 
-    &[aria-selected="false"] {
-      background-color: var(--accent-bg);
+    // overrides the accent hover of the base button styles
+    &:hover {
+      background-color: var(--bg);
+      border-color: var(--border);
       color: var(--text);
+    }
+
+    &[aria-selected="true"] {
+      background-color: var(--bg);
+      border-block-end-color: var(--bg);
+      color: var(--text);
+      font-weight: 600;
     }
   }
 
@@ -226,7 +242,7 @@ const canStartMigration = computed(
   display: grid;
   grid-template-columns: max-content 1fr;
   gap: var(--spacing-small) var(--spacing-default);
-  margin-block: 0 var(--spacing-large);
+  margin: 0;
 
   dt {
     font-weight: 600;

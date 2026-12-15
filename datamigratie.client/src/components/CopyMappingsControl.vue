@@ -14,7 +14,7 @@
     </div>
   </form>
 
-  <alert-inline v-if="failed.length" type="warning">
+  <alert-inline v-if="failed.length" type="warning" class="copy-mappings-alert">
     <div class="skipped-mappings">
       <div>
         <p>
@@ -31,7 +31,7 @@
     </div>
   </alert-inline>
 
-  <alert-inline v-if="skipped.length" type="warning">
+  <alert-inline v-if="skipped.length" type="warning" class="copy-mappings-alert">
     <div class="skipped-mappings">
       <div>
         <p>
@@ -84,6 +84,8 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+  /** true from the confirmed copy until the copy has finished */
+  (e: "update:copying", copying: boolean): void;
   (e: "copied"): void;
 }>();
 
@@ -112,6 +114,7 @@ async function copy() {
   if (isCanceled) return;
 
   isCopying.value = true;
+  emit("update:copying", true);
   skipped.value = [];
   failed.value = [];
   try {
@@ -130,6 +133,7 @@ async function copy() {
     );
   } finally {
     isCopying.value = false;
+    emit("update:copying", false);
     // also after a failed category: the other categories have been saved
     emit("copied");
   }
@@ -145,7 +149,11 @@ async function copy() {
   inline-size: fit-content;
   max-inline-size: 100%;
   margin-inline-start: auto;
-  margin-block-end: var(--spacing-large);
+}
+
+// the alerts take a full row below the version details and the copy form
+.copy-mappings-alert {
+  flex-basis: 100%;
 }
 
 .copy-mappings-controls {

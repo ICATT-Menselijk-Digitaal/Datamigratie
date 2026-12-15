@@ -1,11 +1,17 @@
 <template>
-  <copy-mappings-control
-    v-if="andereVersies.length"
-    :doel="versie"
-    :bronnen="andereVersies"
-    :disabled="disabled"
-    @copied="reload"
-  />
+  <!-- the version details on the left, copying mappings on the right -->
+  <div class="versie-header">
+    <slot name="details" />
+
+    <copy-mappings-control
+      v-if="andereVersies.length"
+      :doel="versie"
+      :bronnen="andereVersies"
+      :disabled="disabled"
+      @update:copying="setCopying"
+      @copied="reload"
+    />
+  </div>
 
   <!-- a new key remounts the sections, so they show the copied mappings -->
   <div :key="reloadKey">
@@ -13,7 +19,7 @@
       :zaaktype-versie-id="versie.id"
       :det-zaaktype="detZaaktype"
       :oz-zaaktype="versie.ozZaaktype"
-      :disabled="disabled"
+      :disabled="disabled || isCopying"
       @update:complete="statusMappingsComplete = $event"
     />
 
@@ -21,7 +27,7 @@
       :zaaktype-versie-id="versie.id"
       :det-zaaktype="detZaaktype"
       :oz-zaaktype="versie.ozZaaktype"
-      :disabled="disabled"
+      :disabled="disabled || isCopying"
       @update:complete="resultaattypeMappingsComplete = $event"
     />
 
@@ -29,7 +35,7 @@
       :zaaktype-versie-id="versie.id"
       :det-zaaktype="detZaaktype"
       :oz-zaaktype="versie.ozZaaktype"
-      :disabled="disabled"
+      :disabled="disabled || isCopying"
       @update:complete="besluittypeMappingsComplete = $event"
     />
 
@@ -37,7 +43,7 @@
       :zaaktype-versie-id="versie.id"
       :det-zaaktype="detZaaktype"
       :oz-zaaktype="versie.ozZaaktype"
-      :disabled="disabled"
+      :disabled="disabled || isCopying"
       @update:complete="publicatieNiveauMappingsComplete = $event"
     />
 
@@ -45,7 +51,7 @@
       :zaaktype-versie-id="versie.id"
       :det-zaaktype="detZaaktype"
       :oz-zaaktype="versie.ozZaaktype"
-      :disabled="disabled"
+      :disabled="disabled || isCopying"
       @update:complete="documenttypeMappingsComplete = $event"
     />
 
@@ -53,14 +59,14 @@
       :zaaktype-versie-id="versie.id"
       :det-zaaktype="detZaaktype"
       :oz-zaaktype="versie.ozZaaktype"
-      :disabled="disabled"
+      :disabled="disabled || isCopying"
       @update:complete="vertrouwelijkheidMappingsComplete = $event"
     />
 
     <pdf-informatieobjecttype-mapping-section
       :zaaktype-versie-id="versie.id"
       :oz-zaaktype="versie.ozZaaktype"
-      :disabled="disabled"
+      :disabled="disabled || isCopying"
       @update:complete="generatedPdfMappingComplete = $event"
     />
 
@@ -68,7 +74,7 @@
       :zaaktype-versie-id="versie.id"
       :det-zaaktype="detZaaktype"
       :oz-zaaktype="versie.ozZaaktype"
-      :disabled="disabled"
+      :disabled="disabled || isCopying"
       @update:complete="roltypeMappingsComplete = $event"
     />
   </div>
@@ -100,6 +106,7 @@ defineProps<{
 }>();
 
 const reloadKey = ref(0);
+const isCopying = ref(false);
 
 const emit = defineEmits<{
   /** undefined while not every section has loaded yet */
@@ -133,11 +140,33 @@ const allIsComplete = computed(() =>
     : sectionsComplete.every((complete) => complete.value)
 );
 
+function resetComplete() {
+  sectionsComplete.forEach((complete) => (complete.value = undefined));
+}
+
+// while copying, the sections can't be edited and the version is not complete, so no migration can start
+// with a mix of old and copied mappings
+function setCopying(copying: boolean) {
+  isCopying.value = copying;
+  if (copying) resetComplete();
+}
+
 // the remounted sections report again once they have loaded the copied mappings
 function reload() {
-  sectionsComplete.forEach((complete) => (complete.value = undefined));
+  resetComplete();
   reloadKey.value++;
 }
 
 watch(allIsComplete, (complete) => emit("update:complete", complete), { immediate: true });
 </script>
+
+<style scoped lang="scss">
+// wraps the copy control below the details on narrow screens
+.versie-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--spacing-default);
+  margin-block-end: var(--spacing-large);
+}
+</style>
