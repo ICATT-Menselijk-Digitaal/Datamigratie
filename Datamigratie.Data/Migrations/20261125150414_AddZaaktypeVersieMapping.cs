@@ -280,6 +280,23 @@ namespace Datamigratie.Data.Migrations
                 name: "FK_VertrouwelijkheidMappings_ZaaktypeVersieMappings_ZaaktypeVe~",
                 table: "VertrouwelijkheidMappings");
 
+            // the mappings per version can't be converted back to one mapping per zaaktype, so a rollback clears
+            // the same tables as Up(). The users map the zaaktypen again.
+            migrationBuilder.Sql("""
+                TRUNCATE TABLE
+                    "Mappings",
+                    "ZaaktypeVersieMappings",
+                    "StatusMappings",
+                    "ResultaattypeMappings",
+                    "RoltypeMappings",
+                    "DocumenttypeMappings",
+                    "BesluittypeMappings",
+                    "PdfInformatieobjecttypeMappings",
+                    "VertrouwelijkheidMappings",
+                    "PublicatieNiveauMappings"
+                RESTART IDENTITY;
+                """);
+
             migrationBuilder.DropTable(
                 name: "ZaaktypeVersieMappings");
 
