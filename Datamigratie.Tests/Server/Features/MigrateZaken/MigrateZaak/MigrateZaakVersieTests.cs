@@ -19,6 +19,7 @@ public class MigrateZaakVersieTests
     private const string Zaaktype2017Url = "https://openzaak.example.com/catalogi/api/v1/zaaktypen/00000000-0000-0000-0000-000000002017";
     private const string Zaaktype2020Url = "https://openzaak.example.com/catalogi/api/v1/zaaktypen/00000000-0000-0000-0000-000000002020";
     private const string Resultaat = "Ingewilligd";
+    private const string PdfInformatieobjecttypeUrl = "https://openzaak.example.com/catalogi/api/v1/informatieobjecttypen/1";
 
     private readonly Mock<IOpenZaakApiClient> _openZaak = new();
 
@@ -30,6 +31,16 @@ public class MigrateZaakVersieTests
             {
                 Url = new Uri("https://openzaak.example.com/zaken/api/v1/zaken/zaak-uuid"),
                 Zaaktype = request.Zaaktype
+            });
+
+        // the zaakgegevens PDF is uploaded for every zaak, so a successful migration needs these
+        _openZaak.Setup(c => c.GetInformatieobjecttypenUrlsForZaaktype(It.IsAny<Uri>()))
+            .ReturnsAsync([new Uri(PdfInformatieobjecttypeUrl)]);
+        _openZaak.Setup(c => c.CreateDocument(It.IsAny<OzDocument>()))
+            .ReturnsAsync((OzDocument document) =>
+            {
+                document.Url = "https://openzaak.example.com/documenten/api/v1/enkelvoudiginformatieobjecten/00000000-0000-0000-0000-000000000001";
+                return document;
             });
     }
 
@@ -74,7 +85,7 @@ public class MigrateZaakVersieTests
             }, new OzZaakKenmerk { Kenmerk = "test", Bron = "Datamigratie" }),
             DocumentMapper = new("123456789", [], [], []),
             BesluitMapper = new("123456789", []),
-            PdfMapper = new("123456789", new Uri("https://openzaak.example.com/catalogi/api/v1/informatieobjecttypen/1")),
+            PdfMapper = new("123456789", new Uri(PdfInformatieobjecttypeUrl)),
             ResultaatMapper = new([]),
             StatusMapper = new([]),
             RolMapper = new([])
@@ -95,6 +106,7 @@ public class MigrateZaakVersieTests
         var result = await CreateService(selectielijstItemNaam).MigrateZaak("ZAAK-2024-0000001", Versies);
 
         _openZaak.Verify(c => c.CreateZaak(It.Is<CreateOzZaakRequest>(r => r.Zaaktype == new Uri(expectedZaaktypeUrl))), Times.Once);
+        Assert.True(result.IsSuccess, result.Message);
         Assert.Equal(jaar, result.SelectielijstJaar);
         Assert.Equal(Versies.Single(v => v.SelectielijstJaar == jaar).OzZaaktypeVersieId, result.OzZaaktypeVersieId);
     }
