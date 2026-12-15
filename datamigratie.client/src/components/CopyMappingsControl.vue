@@ -187,6 +187,10 @@ async function copy() {
   inline-size: fit-content;
   max-inline-size: 100%;
   margin-inline-start: auto;
+
+  label {
+    font-weight: var(--font-bold);
+  }
 }
 
 // the alerts take a full row below the version details and the copy form

@@ -29,7 +29,8 @@ namespace Datamigratie.Server.Features.Map.ZaaktypeMapping.MapZaaktypen.ShowDetT
                 OzCatalogusId = zaaktypenMappingEntity.OzCatalogusId,
                 Versies = await context.ZaaktypeVersieMappings
                     .Where(v => v.ZaaktypenMappingId == zaaktypenMappingEntity.Id)
-                    .OrderBy(v => v.SelectielijstJaar)
+                    // newest first, so the page opens on the most recent selectielijst
+                    .OrderByDescending(v => v.SelectielijstJaar)
                     .Select(v => new ZaaktypeVersie
                     {
                         Id = v.Id,

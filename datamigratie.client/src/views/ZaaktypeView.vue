@@ -243,8 +243,10 @@ const canStartMigration = computed(
   gap: var(--spacing-small) var(--spacing-default);
   margin: 0;
 
+  // bold like the mapping table headers; the global dt style is light
   dt {
-    font-weight: 600;
+    color: var(--text);
+    font-weight: var(--font-bold);
   }
 
   dd {
