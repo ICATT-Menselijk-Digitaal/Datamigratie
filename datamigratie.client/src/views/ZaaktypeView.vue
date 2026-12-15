@@ -102,7 +102,7 @@
 
 <script setup lang="ts">
 import { computed, ref, onMounted } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { useRoute } from "vue-router";
 import AlertInline from "@/components/AlertInline.vue";
 import MigrerenButton from "@/components/MigrerenButton.vue";
 import ZaaktypeVersieMappings from "@/components/ZaaktypeVersieMappings.vue";
@@ -121,21 +121,20 @@ import AutoSelecter from "@/components/AutoSelecter.vue";
 const { detZaaktypeId } = defineProps<{ detZaaktypeId: string }>();
 
 const route = useRoute();
-const router = useRouter();
 const search = computed(() => String(route.query.search || "").trim());
 
 const zaaktypeMapping = ref<ZaaktypeMappingModel>();
 const detZaaktypeNaam = ref<string>("");
 
-// The selected selectielijst year is kept in the url (?jaar=2017), so a link or refresh shows the same tab
+// The selected selectielijst year; the first year until another tab is chosen
+const gekozenJaar = ref<number>();
 const actiefJaar = computed(() => {
   const versies = zaaktypeMapping.value?.versies ?? [];
-  const jaar = Number(route.query.jaar);
+  const jaar = gekozenJaar.value;
   return versies.some((v) => v.selectielijstJaar === jaar) ? jaar : versies[0]?.selectielijstJaar;
 });
 
-const kiesJaar = (jaar: number) =>
-  router.replace({ query: { ...route.query, jaar: String(jaar) } });
+const kiesJaar = (jaar: number) => (gekozenJaar.value = jaar);
 
 // Whether all mappings of a version are complete, per version id; undefined while the version is loading
 const versieComplete = ref<Record<string, boolean | undefined>>({});
