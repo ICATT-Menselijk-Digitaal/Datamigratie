@@ -6,22 +6,22 @@ namespace Datamigratie.Server.Features.Map.ZaaktypeMapping.MapZaaktypeDetails.Pu
 
 public interface ISavePublicatieNiveauMappingsService
 {
-    Task SavePublicatieNiveauMappings(Guid zaaktypenMappingId, SavePublicatieNiveauMappingsRequest request);
+    Task SavePublicatieNiveauMappings(Guid zaaktypeVersieMappingId, SavePublicatieNiveauMappingsRequest request);
 }
 
 public class SavePublicatieNiveauMappingsService(DatamigratieDbContext context) : ISavePublicatieNiveauMappingsService
 {
-    public async Task SavePublicatieNiveauMappings(Guid zaaktypenMappingId, SavePublicatieNiveauMappingsRequest request)
+    public async Task SavePublicatieNiveauMappings(Guid zaaktypeVersieMappingId, SavePublicatieNiveauMappingsRequest request)
     {
         var existingMappings = await context.PublicatieNiveauMappings
-            .Where(m => m.ZaaktypenMappingId == zaaktypenMappingId)
+            .Where(m => m.ZaaktypeVersieMappingId == zaaktypeVersieMappingId)
             .ToListAsync();
 
         context.PublicatieNiveauMappings.RemoveRange(existingMappings);
 
         var newMappings = request.Mappings.Select(m => new Data.Entities.PublicatieNiveauMapping
         {
-            ZaaktypenMappingId = zaaktypenMappingId,
+            ZaaktypeVersieMappingId = zaaktypeVersieMappingId,
             DetPublicatieNiveau = m.DetPublicatieNiveau,
             OzVertrouwelijkheidaanduiding = m.OzVertrouwelijkheidaanduiding
         });

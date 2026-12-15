@@ -11,7 +11,7 @@
     </summary>
 
     <form @submit.prevent="saveMapping">
-      <p id="pdfOmschrijving">
+      <p :id="omschrijvingId">
         Voor elke zaak wordt er een PDF document gegenereerd waar niet-mapbare zaakgegevens in staan
         die wel gemigreerd moeten worden. Selecteer welk OZ informatieobjecttype deze PDF met
         zaakgegevens krijgt:
@@ -21,8 +21,8 @@
 
       <template v-else>
         <select
-          id="pdfInfoObjectSelect"
-          aria-labelledby="pdfOmschrijving"
+          :id="selectId"
+          :aria-labelledby="omschrijvingId"
           v-model="selectedInformatieobjecttypeId"
           :disabled="(!isEditing && isMapped) || disabled"
         >
@@ -45,23 +45,24 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from "vue";
+import { ref, computed, watch, useId } from "vue";
 import SimpleSpinner from "@/components/SimpleSpinner.vue";
 import toast from "@/components/toast/toast";
 import { get, post, swallow404 } from "@/utils/fetchWrapper";
 import type { OZZaaktype } from "@/services/ozService";
-
-type PdfInformatieobjecttypeMappingResponse = {
-  ozInformatieobjecttypeId: string;
-};
+import type { PdfInformatieobjecttypeMapping } from "@/types/datamigratie";
 
 interface Props {
-  mappingId: string;
+  zaaktypeVersieId: string;
   ozZaaktype: OZZaaktype;
   disabled: boolean;
 }
 
 const props = defineProps<Props>();
+
+// unique per instance: the section is shown once per zaaktype version
+const omschrijvingId = useId();
+const selectId = useId();
 
 const emit = defineEmits<{
   (e: "update:complete", value: boolean): void;
@@ -82,8 +83,8 @@ const initiallyExpanded = ref(true);
 const fetchMapping = async () => {
   isLoading.value = true;
   try {
-    const response = await get<PdfInformatieobjecttypeMappingResponse>(
-      `/api/mappings/${props.mappingId}/informatieobjecttype`
+    const response = await get<PdfInformatieobjecttypeMapping>(
+      `/api/mappings/versies/${props.zaaktypeVersieId}/informatieobjecttype`
     ).catch(swallow404);
 
     selectedInformatieobjecttypeId.value = response?.ozInformatieobjecttypeId ?? "";
@@ -102,7 +103,7 @@ const fetchMapping = async () => {
 const saveMapping = async () => {
   isLoading.value = true;
   try {
-    await post(`/api/mappings/${props.mappingId}/informatieobjecttype`, {
+    await post(`/api/mappings/versies/${props.zaaktypeVersieId}/informatieobjecttype`, {
       ozInformatieobjecttypeId: selectedInformatieobjecttypeId.value || null
     });
 
@@ -125,7 +126,7 @@ const saveMapping = async () => {
 };
 
 watch(
-  () => props.mappingId,
+  () => props.zaaktypeVersieId,
   async () => {
     await fetchMapping();
     isEditing.value = !isMapped.value;
@@ -134,12 +135,9 @@ watch(
   { immediate: true }
 );
 
-watch(isMapped, (value) => {
-  emit("update:complete", value && !isEditing.value);
-});
-
-watch(isEditing, (value) => {
-  emit("update:complete", isMapped.value && !value);
+// only report once the mapping is loaded, so the parent knows when completeness is known
+watch([isMapped, isEditing, isLoading], ([mapped, editing, loading]) => {
+  if (!loading) emit("update:complete", mapped && !editing);
 });
 </script>
 

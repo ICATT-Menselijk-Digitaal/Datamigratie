@@ -6,16 +6,16 @@ using Microsoft.EntityFrameworkCore;
 namespace Datamigratie.Server.Features.Map.ZaaktypeMapping.MapZaaktypeDetails.PdfInformatieobjecttypeMapping.SavePdfInformatieobjecttypeMapping;
 
 [ApiController]
-[Route("api/mappings/{zaaktypenMappingId:guid}/informatieobjecttype")]
+[Route("api/mappings/versies/{zaaktypeVersieMappingId:guid}/informatieobjecttype")]
 public class SavePdfInformatieobjecttypeMappingController(DatamigratieDbContext context) : ControllerBase
 {
     [HttpPost]
     public async Task<IActionResult> SavePdfInformatieobjecttypeMapping(
-        [FromRoute] Guid zaaktypenMappingId,
+        [FromRoute] Guid zaaktypeVersieMappingId,
         [FromBody] SavePdfInformatieobjecttypeMappingRequest request)
     {
         var existingMapping = await context.PdfInformatieobjecttypeMappings
-            .Where(m => m.ZaaktypenMappingId == zaaktypenMappingId)
+            .Where(m => m.ZaaktypeVersieMappingId == zaaktypeVersieMappingId)
             .FirstOrDefaultAsync();
 
         if (existingMapping is not null)
@@ -25,7 +25,7 @@ public class SavePdfInformatieobjecttypeMappingController(DatamigratieDbContext 
         {
             await context.PdfInformatieobjecttypeMappings.AddAsync(new Data.Entities.PdfInformatieobjecttypeMapping
             {
-                ZaaktypenMappingId = zaaktypenMappingId,
+                ZaaktypeVersieMappingId = zaaktypeVersieMappingId,
                 OzInformatieobjecttypeId = request.OzInformatieobjecttypeId.Value
             });
         }

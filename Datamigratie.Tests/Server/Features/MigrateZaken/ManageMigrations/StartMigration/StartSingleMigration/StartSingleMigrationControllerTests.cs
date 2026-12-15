@@ -1,4 +1,5 @@
-﻿using Datamigratie.Common.Services.Det;
+﻿using Datamigratie.Server.Features.MigrateZaken.MigrateZaak.Models;
+using Datamigratie.Common.Services.Det;
 using Datamigratie.Common.Services.Det.Models;
 using Datamigratie.Common.Services.OpenZaak.Models;
 using Datamigratie.Server.Features.MigrateZaken.ManageMigrations.StartMigration;
@@ -43,17 +44,33 @@ public class StartSingleMigrationControllerTests
     {
         DetZaaktypeId = ZaaktypeId,
         ZakenSelector = new SingleZaakSelector(Zaaknummer, open: false),
-        ResultaatMapper = new ResultaatMapper([]),
-        StatusMapper = new StatusMapper([]),
-        ZaakMapper = new ZaakMapper("000000000", new Uri("https://openzaak.test/catalogi/api/v1/zaaktypen/00000000-0000-0000-0000-000000000000"), [], new OzZaakKenmerk { Kenmerk = "test", Bron = "Datamigratie" }),
-        DocumentMapper = new DocumentMapper(
-            "000000000",
-            [],
-            [],
-            []),
-        BesluitMapper = new BesluitMapper("000000000", []),
-        PdfMapper = new PdfMapper("000000000", new Uri("https://openzaak.test/catalogi/api/v1/informatieobjecttypen/00000000-0000-0000-0000-000000000000")),
-        RolMapper = new([])
+        Versies =
+        [
+            new ZaaktypeVersieMappers
+            {
+                SelectielijstJaar = 2020,
+                OzZaaktypeVersieId = Guid.Empty,
+                Grondslag = new()
+                {
+                    ProcestypeNummer = 6,
+                    SelectielijstklassePerDetResultaat = new Dictionary<string, string>()
+                },
+                Mappers = new Mappers
+                {
+                    ResultaatMapper = new ResultaatMapper([]),
+                    StatusMapper = new StatusMapper([]),
+                    ZaakMapper = new ZaakMapper("000000000", new Uri("https://openzaak.test/catalogi/api/v1/zaaktypen/00000000-0000-0000-0000-000000000000"), [], new OzZaakKenmerk { Kenmerk = "test", Bron = "Datamigratie" }),
+                    DocumentMapper = new DocumentMapper(
+                        "000000000",
+                        [],
+                        [],
+                        []),
+                    BesluitMapper = new BesluitMapper("000000000", []),
+                    PdfMapper = new PdfMapper("000000000", new Uri("https://openzaak.test/catalogi/api/v1/informatieobjecttypen/00000000-0000-0000-0000-000000000000")),
+                    RolMapper = new([])
+                }
+            }
+        ]
     };
 
     private static StartSingleMigrationController CreateSut(

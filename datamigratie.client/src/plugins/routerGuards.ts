@@ -42,9 +42,12 @@ async function authGuard(
 
 function titleGuard(
   to: RouteLocationNormalized,
-  _from: RouteLocationNormalized,
+  from: RouteLocationNormalized,
   next: NavigationGuardNext
 ) {
+  // Only the query changed (e.g. selecting a tab): same page, so keep the focus and scroll position
+  if (to.path === from.path) return next();
+
   const appTitle = document.title.split(" | ").pop() || document.title;
   document.title = `${to.meta?.title ? to.meta.title + " | " : ""}${appTitle}`;
 

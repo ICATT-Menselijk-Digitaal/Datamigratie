@@ -6,22 +6,22 @@ namespace Datamigratie.Server.Features.Map.ZaaktypeMapping.MapZaaktypeDetails.St
 
 public interface ISaveStatusMappingsService
 {
-    Task SaveStatusMappings(Guid zaaktypenMappingId, SaveStatusMappingsRequest request);
+    Task SaveStatusMappings(Guid zaaktypeVersieMappingId, SaveStatusMappingsRequest request);
 }
 
 public class SaveStatusMappingsService(DatamigratieDbContext context) : ISaveStatusMappingsService
 {
-    public async Task SaveStatusMappings(Guid zaaktypenMappingId, SaveStatusMappingsRequest request)
+    public async Task SaveStatusMappings(Guid zaaktypeVersieMappingId, SaveStatusMappingsRequest request)
     {
         var existingMappings = await context.StatusMappings
-            .Where(sm => sm.ZaaktypenMappingId == zaaktypenMappingId)
+            .Where(sm => sm.ZaaktypeVersieMappingId == zaaktypeVersieMappingId)
             .ToListAsync();
         
         context.StatusMappings.RemoveRange(existingMappings);
 
         var newMappings = request.Mappings.Select(m => new Data.Entities.StatusMapping
         {
-            ZaaktypenMappingId = zaaktypenMappingId,
+            ZaaktypeVersieMappingId = zaaktypeVersieMappingId,
             DetStatusNaam = m.DetStatusNaam,
             OzStatustypeId = m.OzStatustypeId
         });

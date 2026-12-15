@@ -30,6 +30,7 @@ import MappingGrid, { type MappingItem, type Mapping } from "@/components/Mappin
 import toast from "@/components/toast/toast";
 import type { DETZaaktype } from "@/services/detService";
 import type { OZZaaktype } from "@/services/ozService";
+import type { StatusMapping } from "@/types/datamigratie";
 import { get, post } from "@/utils/fetchWrapper";
 
 type StatusMappingItem = {
@@ -37,17 +38,12 @@ type StatusMappingItem = {
   ozStatustypeId: string | null;
 };
 
-type StatusMappingsResponse = {
-  detStatusNaam: string;
-  ozStatustypeId: string;
-};
-
 type SaveStatusMappingsRequest = {
   mappings: StatusMappingItem[];
 };
 
 interface Props {
-  mappingId: string;
+  zaaktypeVersieId: string;
   detZaaktype: DETZaaktype;
   ozZaaktype: OZZaaktype;
   disabled: boolean;
@@ -100,8 +96,8 @@ const mappingsModel = ref<Mapping[]>([]);
 const fetchMappings = async () => {
   isLoading.value = true;
   try {
-    mappingsFromServer.value = await get<StatusMappingsResponse[]>(
-      `/api/mappings/${props.mappingId}/statuses`
+    mappingsFromServer.value = await get<StatusMapping[]>(
+      `/api/mappings/versies/${props.zaaktypeVersieId}/statuses`
     );
   } catch (error) {
     toast.add({ text: `Fout bij ophalen van de status mappings - ${error}`, type: "error" });
@@ -121,7 +117,7 @@ const saveMappings = async () => {
         ozStatustypeId: targetId
       }));
 
-    await post(`/api/mappings/${props.mappingId}/statuses`, {
+    await post(`/api/mappings/versies/${props.zaaktypeVersieId}/statuses`, {
       mappings: mappingsToSave
     } as SaveStatusMappingsRequest);
 
@@ -143,7 +139,7 @@ const handleCancel = () => {
 
 // trigger fetching mappings whenever the mapping id or target zaaktype changes
 watch(
-  [() => props.mappingId, () => props.ozZaaktype],
+  [() => props.zaaktypeVersieId, () => props.ozZaaktype],
   () => {
     fetchMappings();
   },
@@ -159,5 +155,8 @@ watch(
   { immediate: true }
 );
 
-watch(isComplete, (v) => emit("update:complete", v));
+// only report once the mappings are loaded, so the parent knows when completeness is known
+watch([isComplete, isLoading], ([complete, loading]) => {
+  if (!loading) emit("update:complete", complete);
+});
 </script>

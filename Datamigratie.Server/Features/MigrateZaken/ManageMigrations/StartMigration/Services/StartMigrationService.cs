@@ -8,7 +8,6 @@ using Datamigratie.Server.Config;
 using Datamigratie.Server.Features.MigrateZaken.ManageMigrations.StartMigration.Queues.Items;
 using Datamigratie.Server.Features.MigrateZaken.ManageMigrations.State;
 using Datamigratie.Server.Features.MigrateZaken.MigrateZaak;
-using Datamigratie.Server.Features.MigrateZaken.MigrateZaak.Models;
 using Microsoft.Extensions.Options;
 using Polly.CircuitBreaker;
 
@@ -65,17 +64,6 @@ public class StartMigrationService(
     {
         var concurrencyLimit = Math.Max(1, _migrationOptions.ZaakConcurrencyLimit);
 
-        var mapping = new Mappers
-        {
-            ResultaatMapper = queueItem.ResultaatMapper,
-            StatusMapper = queueItem.StatusMapper,
-            ZaakMapper = queueItem.ZaakMapper,
-            DocumentMapper = queueItem.DocumentMapper,
-            BesluitMapper = queueItem.BesluitMapper,
-            PdfMapper = queueItem.PdfMapper,
-            RolMapper = queueItem.RolMapper
-        };
-
         var channel = Channel.CreateUnbounded<MigrationRecord>();
 
         var sw = Stopwatch.StartNew();
@@ -107,7 +95,7 @@ public class StartMigrationService(
                 new ParallelOptions { CancellationToken = ctSource.Token, MaxDegreeOfParallelism = concurrencyLimit },
                 async (zaak, parallelCt) =>
                 {
-                    var result = await migrateZaakService.MigrateZaak(zaak.FunctioneleIdentificatie, mapping, parallelCt);
+                    var result = await migrateZaakService.MigrateZaak(zaak.FunctioneleIdentificatie, queueItem.Versies, parallelCt);
                     LogMigrationResult(zaak.FunctioneleIdentificatie, result);
                     var record = CreateMigrationRecord(migration.Id, zaak.FunctioneleIdentificatie, result);
                     // don't use the cancellationtoken here, otherwise we might not register this attempt in the database if the whole migration fails!
@@ -156,6 +144,8 @@ public class StartMigrationService(
                 IsSuccessful = true,
                 DetZaaknummer = detZaaknummer,
                 OzZaaknummer = result.Zaaknummer,
+                SelectielijstJaar = result.SelectielijstJaar,
+                OzZaaktypeVersieId = result.OzZaaktypeVersieId,
                 ProcessedAt = DateTime.UtcNow
             }
             : new MigrationRecord
@@ -168,6 +158,8 @@ public class StartMigrationService(
                     ? result.Details[..MigrationRecord.MaxErrorDetailsLength]
                     : result.Details,
                 StatusCode = result.Statuscode,
+                SelectielijstJaar = result.SelectielijstJaar,
+                OzZaaktypeVersieId = result.OzZaaktypeVersieId,
                 ProcessedAt = DateTime.UtcNow
             };
     }

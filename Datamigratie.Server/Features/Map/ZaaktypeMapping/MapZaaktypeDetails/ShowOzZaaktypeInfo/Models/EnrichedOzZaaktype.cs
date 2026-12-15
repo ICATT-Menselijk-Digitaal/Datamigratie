@@ -3,8 +3,27 @@ using Datamigratie.Server.Shared.Models;
 
 namespace Datamigratie.Server.Features.Map.ZaaktypeMapping.MapZaaktypeDetails.ShowOzZaaktypeInfo.Models
 {
-    public class EnrichedOzZaaktype : OzZaaktype
+    public class EnrichedOzZaaktype
     {
+        public required string Url { get; set; }
+
+        public required Guid Id { get; set; }
+
+        public required string Identificatie { get; set; }
+
+        public required string Omschrijving { get; set; }
+
+        /// <summary>
+        /// The date the characteristics of this version became valid; the OpenZaak admin sets it to the start of validity.
+        /// </summary>
+        public required DateOnly Versiedatum { get; set; }
+
+        /// <summary>
+        /// The selectielijst procestype of this version; null when the version has none, or the Selectielijst API doesn't know it
+        /// or can't be reached.
+        /// </summary>
+        public OzZaaktypeProcestype? SelectielijstProcestype { get; set; }
+
         public List<OzStatustype> Statustypes { get; set; } = [];
 
         public List<OzResultaattype> Resultaattypen { get; set; } = [];
@@ -18,5 +37,17 @@ namespace Datamigratie.Server.Features.Map.ZaaktypeMapping.MapZaaktypeDetails.Sh
         public List<ZaaktypeOptionItem> OzZaakVertrouwelijkheidaanduidingen { get; set; } = [];
 
         public List<ZaaktypeOptionItem> OzDocumentVertrouwelijkheidaanduidingen { get; set; } = [];
+    }
+
+    /// <summary>
+    /// The selectielijst procestype of a zaaktype version, e.g. 6 "Verzoeken behandelen" of 2017.
+    /// </summary>
+    public class OzZaaktypeProcestype
+    {
+        public required int Nummer { get; set; }
+
+        public required string Naam { get; set; }
+
+        public required int Jaar { get; set; }
     }
 }

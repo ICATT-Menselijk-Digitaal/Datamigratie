@@ -19,13 +19,13 @@
 
       <dt id="mapping" class="accentuate">Koppeling OZ zaaktype:</dt>
       <dd v-if="!isEditing" class="mapping-display accentuate">
-        {{ model?.ozZaaktype.identificatie }}
+        {{ zaaktypeMapping?.ozZaaktypeIdentificatie }}
       </dd>
       <dd v-else class="mapping-controls accentuate">
-        <select name="ozZaaktypeId" aria-labelledby="mapping" v-model="selectedZaaktypeId" required>
-          <option v-if="!selectedZaaktypeId" value="">Kies Open Zaak zaaktype</option>
-          <option v-for="{ id, identificatie, omschrijving } in ozZaaktypes" :value="id" :key="id">
-            {{ identificatie }} – {{ omschrijving }}
+        <select name="ozZaaktype" aria-labelledby="mapping" v-model="selectedZaaktypeKey" required>
+          <option v-if="!selectedZaaktypeKey" value="">Kies Open Zaak zaaktype</option>
+          <option v-for="optie in ozZaaktypes" :value="optieKey(optie)" :key="optieKey(optie)">
+            {{ optie.identificatie }} – {{ optie.omschrijving }}
           </option>
         </select>
       </dd>
@@ -54,20 +54,18 @@
 
 <script setup lang="ts">
 import { detService, type DETZaaktype } from "@/services/detService";
-import { ozService, type OZZaaktype } from "@/services/ozService";
-import type { ZaaktypeMapping } from "@/types/datamigratie";
+import { ozService, type OzZaaktypeOptie } from "@/services/ozService";
+import type {
+  SaveZaaktypeMapping,
+  ZaaktypeMapping,
+  ZaaktypeMappingModel
+} from "@/types/datamigratie";
 import { get, post, put, swallow404 } from "@/utils/fetchWrapper";
 import { onMounted, ref, watch } from "vue";
 import SimpleSpinner from "./SimpleSpinner.vue";
 import toast from "./toast/toast";
 import ZaaktypeChangeConfirmationModal from "./ZaaktypeChangeConfirmationModal.vue";
 import { useConfirmDialog } from "@vueuse/core";
-
-export type ZaaktypeMappingModel = {
-  id: string;
-  detZaaktype: DETZaaktype;
-  ozZaaktype: OZZaaktype;
-};
 
 const props = defineProps<{
   detZaaktypeId: string;
@@ -85,27 +83,36 @@ const emit = defineEmits<{
 const isLoading = ref(false);
 const isEditing = ref(false);
 
-const selectedZaaktypeId = ref("");
+// An OZ zaaktype is identified by its catalogus and identificatie, not by the id of one of its versions
+const optieKey = ({ catalogusId, identificatie }: OzZaaktypeOptie) =>
+  `${catalogusId}/${identificatie}`;
+const mappingKey = (mapping?: ZaaktypeMapping) =>
+  mapping ? `${mapping.ozCatalogusId}/${mapping.ozZaaktypeIdentificatie}` : "";
+
+const selectedZaaktypeKey = ref("");
 
 const zaaktypeMapping = ref<ZaaktypeMapping>();
-const ozZaaktypes = ref<OZZaaktype[]>();
+const ozZaaktypes = ref<OzZaaktypeOptie[]>();
 const detZaaktype = ref<DETZaaktype>();
 const confirmOzZaaktypeChangeDialog = useConfirmDialog();
 
 const fetchMapping = (id: string) => get<ZaaktypeMapping>(`/api/mapping/${id}`).catch(swallow404);
 
 async function submit() {
+  const selected = ozZaaktypes.value?.find(
+    (optie) => optieKey(optie) === selectedZaaktypeKey.value
+  );
   // no selected value, shouldn't happen because it is required in the form
-  if (!selectedZaaktypeId.value) {
+  if (!selected) {
     return;
   }
   // unchanged, no need to save, exit edit mode
-  if (zaaktypeMapping.value?.ozZaaktypeId === selectedZaaktypeId.value) {
+  if (mappingKey(zaaktypeMapping.value) === selectedZaaktypeKey.value) {
     isEditing.value = false;
     return;
   }
   // had a value, but changed, check for confirmation first
-  if (zaaktypeMapping.value?.ozZaaktypeId) {
+  if (zaaktypeMapping.value) {
     const { isCanceled } = await confirmOzZaaktypeChangeDialog.reveal();
     if (isCanceled) {
       isEditing.value = false;
@@ -114,14 +121,14 @@ async function submit() {
   }
   isLoading.value = true;
   try {
+    const body: SaveZaaktypeMapping = {
+      ozZaaktypeIdentificatie: selected.identificatie,
+      ozCatalogusId: selected.catalogusId
+    };
     if (!zaaktypeMapping.value?.id) {
-      await post(`/api/mapping/${props.detZaaktypeId}`, {
-        ozZaaktypeId: selectedZaaktypeId.value
-      });
+      await post(`/api/mapping/${props.detZaaktypeId}`, body);
     } else {
-      await put(`/api/mapping/${props.detZaaktypeId}`, {
-        updatedOzZaaktypeId: selectedZaaktypeId.value
-      });
+      await put(`/api/mapping/${props.detZaaktypeId}`, body);
     }
     zaaktypeMapping.value = await fetchMapping(props.detZaaktypeId);
     isEditing.value = false;
@@ -149,21 +156,36 @@ watch(
   { immediate: true }
 );
 
+// Counts the loads of the versions, so a slow, older load can't overwrite the result of a newer one
+let versiesLoad = 0;
+
 watch(
   [zaaktypeMapping, detZaaktype],
-  async ([{ id, ozZaaktypeId } = {}, detZaaktype]) => {
-    if (id && detZaaktype && ozZaaktypeId) {
-      selectedZaaktypeId.value = ozZaaktypeId;
+  async ([mapping, detZaaktype]) => {
+    if (mapping && detZaaktype) {
+      selectedZaaktypeKey.value = mappingKey(mapping);
+      const load = ++versiesLoad;
       isLoading.value = true;
       try {
-        model.value = {
-          id,
-          ozZaaktype: await ozService.getZaaktypeById(ozZaaktypeId),
-          detZaaktype
-        };
+        const versies = await Promise.all(
+          mapping.versies.map(async ({ id, selectielijstJaar, ozZaaktypeVersieId }) => ({
+            id,
+            selectielijstJaar,
+            ozZaaktype: await ozService.getZaaktypeById(ozZaaktypeVersieId)
+          }))
+        );
+        if (load !== versiesLoad) return;
+        model.value = { id: mapping.id, detZaaktype, versies };
       } catch (error) {
+        if (load !== versiesLoad) return;
+        // don't keep showing the versions of the previous mapping
+        model.value = undefined;
+        toast.add({
+          text: `Fout bij ophalen van de versies van het Open Zaak zaaktype - ${error}`,
+          type: "error"
+        });
       } finally {
-        isLoading.value = false;
+        if (load === versiesLoad) isLoading.value = false;
       }
     }
   },
@@ -171,12 +193,16 @@ watch(
 );
 
 onMounted(async () => {
-  ozZaaktypes.value = await ozService.getAllZaaktypes();
+  try {
+    ozZaaktypes.value = await ozService.getAllZaaktypes();
+  } catch (error) {
+    toast.add({ text: `Fout bij ophalen van de Open Zaak zaaktypes - ${error}`, type: "error" });
+  }
 });
 
 function handleCancel() {
   isEditing.value = false;
-  selectedZaaktypeId.value = zaaktypeMapping.value?.ozZaaktypeId ?? "";
+  selectedZaaktypeKey.value = mappingKey(zaaktypeMapping.value);
 }
 </script>
 

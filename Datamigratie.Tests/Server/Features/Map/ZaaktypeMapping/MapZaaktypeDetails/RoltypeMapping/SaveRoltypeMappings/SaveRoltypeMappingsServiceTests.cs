@@ -2,6 +2,7 @@
 using Datamigratie.Data.Entities;
 using Datamigratie.Server.Features.Map.ZaaktypeMapping.MapZaaktypeDetails.RoltypeMapping.SaveRoltypeMappings;
 using Datamigratie.Server.Features.Map.ZaaktypeMapping.MapZaaktypeDetails.RoltypeMapping.SaveRoltypeMappings.Models;
+using Datamigratie.Tests.Server;
 using Microsoft.EntityFrameworkCore;
 using RoltypeMappingEntity = Datamigratie.Data.Entities.RoltypeMapping;
 
@@ -34,7 +35,7 @@ public class SaveRoltypeMappingsServiceTests
     public async Task SaveRoltypeMappings_SavesNewMappings()
     {
         await using var context = CreateContext();
-        var mappingId = Guid.NewGuid();
+        var versie = context.AddZaaktypenMappingWithVersie();
         var service = CreateService(context);
 
         var request = BuildRequest(
@@ -42,10 +43,10 @@ public class SaveRoltypeMappingsServiceTests
             ("Behandelaar", true, null)
         );
 
-        await service.SaveRoltypeMappings(mappingId, request);
+        await service.SaveRoltypeMappings(versie.Id, request);
 
         var saved = await context.RoltypeMappings
-            .Where(m => m.ZaaktypenMappingId == mappingId)
+            .Where(m => m.ZaaktypeVersieMappingId == versie.Id)
             .ToListAsync();
 
         Assert.Equal(2, saved.Count);
@@ -57,12 +58,12 @@ public class SaveRoltypeMappingsServiceTests
     public async Task SaveRoltypeMappings_ReplacesExistingMappings_OnReSave()
     {
         await using var context = CreateContext();
-        var mappingId = Guid.NewGuid();
+        var versie = context.AddZaaktypenMappingWithVersie();
 
         // Seed an existing mapping
         context.RoltypeMappings.Add(new RoltypeMappingEntity
         {
-            ZaaktypenMappingId = mappingId,
+            ZaaktypeVersieMappingId = versie.Id,
             DetRol = "Initiator",
             AlleenPdf = false,
             OzRoltypeUrl = "https://openzaak.example.com/catalogi/api/v1/roltypen/old-uuid"
@@ -76,10 +77,10 @@ public class SaveRoltypeMappingsServiceTests
             ("Initiator", false, "https://openzaak.example.com/catalogi/api/v1/roltypen/new-uuid")
         );
 
-        await service.SaveRoltypeMappings(mappingId, request);
+        await service.SaveRoltypeMappings(versie.Id, request);
 
         var saved = await context.RoltypeMappings
-            .Where(m => m.ZaaktypenMappingId == mappingId)
+            .Where(m => m.ZaaktypeVersieMappingId == versie.Id)
             .ToListAsync();
 
         Assert.Single(saved);
@@ -90,11 +91,11 @@ public class SaveRoltypeMappingsServiceTests
     public async Task SaveRoltypeMappings_RemovesAllExistingMappings_WhenRequestIsEmpty()
     {
         await using var context = CreateContext();
-        var mappingId = Guid.NewGuid();
+        var versie = context.AddZaaktypenMappingWithVersie();
 
         context.RoltypeMappings.Add(new RoltypeMappingEntity
         {
-            ZaaktypenMappingId = mappingId,
+            ZaaktypeVersieMappingId = versie.Id,
             DetRol = "Initiator",
             AlleenPdf = false,
             OzRoltypeUrl = "https://openzaak.example.com/catalogi/api/v1/roltypen/uuid-1"
@@ -103,26 +104,26 @@ public class SaveRoltypeMappingsServiceTests
 
         var service = CreateService(context);
 
-        await service.SaveRoltypeMappings(mappingId, new SaveRoltypeMappingsRequest { Mappings = [] });
+        await service.SaveRoltypeMappings(versie.Id, new SaveRoltypeMappingsRequest { Mappings = [] });
 
         var saved = await context.RoltypeMappings
-            .Where(m => m.ZaaktypenMappingId == mappingId)
+            .Where(m => m.ZaaktypeVersieMappingId == versie.Id)
             .ToListAsync();
 
         Assert.Empty(saved);
     }
 
     [Fact]
-    public async Task SaveRoltypeMappings_OnlyAffectsMappingsForGivenZaaktypeMapping()
+    public async Task SaveRoltypeMappings_OnlyAffectsMappingsForGivenZaaktypeVersie()
     {
         await using var context = CreateContext();
-        var targetMappingId = Guid.NewGuid();
-        var otherMappingId = Guid.NewGuid();
+        var targetVersie = context.AddZaaktypenMappingWithVersie();
+        var otherVersie = context.AddVersie(targetVersie.ZaaktypenMappingId, 2017);
 
-        // Seed a mapping for a different zaaktype
+        // Seed a mapping for another version of the same zaaktype
         context.RoltypeMappings.Add(new RoltypeMappingEntity
         {
-            ZaaktypenMappingId = otherMappingId,
+            ZaaktypeVersieMappingId = otherVersie.Id,
             DetRol = "Initiator",
             AlleenPdf = false,
             OzRoltypeUrl = "https://openzaak.example.com/catalogi/api/v1/roltypen/other"
@@ -131,13 +132,13 @@ public class SaveRoltypeMappingsServiceTests
 
         var service = CreateService(context);
 
-        await service.SaveRoltypeMappings(targetMappingId, BuildRequest(
+        await service.SaveRoltypeMappings(targetVersie.Id, BuildRequest(
             ("Behandelaar", false, "https://openzaak.example.com/catalogi/api/v1/roltypen/target")
         ));
 
-        // The other zaaktype's mapping should be untouched
+        // The other version's mapping should be untouched
         var otherMappings = await context.RoltypeMappings
-            .Where(m => m.ZaaktypenMappingId == otherMappingId)
+            .Where(m => m.ZaaktypeVersieMappingId == otherVersie.Id)
             .ToListAsync();
 
         Assert.Single(otherMappings);

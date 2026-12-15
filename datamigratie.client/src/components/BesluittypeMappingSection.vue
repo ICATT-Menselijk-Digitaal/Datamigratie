@@ -30,6 +30,7 @@ import MappingGrid, { type MappingItem, type Mapping } from "@/components/Mappin
 import toast from "@/components/toast/toast";
 import type { DetBesluittype, DETZaaktype } from "@/services/detService";
 import type { OZZaaktype } from "@/services/ozService";
+import type { BesluittypeMapping } from "@/types/datamigratie";
 import { get, post } from "@/utils/fetchWrapper";
 
 type BesluittypeMappingItem = {
@@ -37,17 +38,12 @@ type BesluittypeMappingItem = {
   ozBesluittypeId: string | null;
 };
 
-type BesluittypeMappingsResponse = {
-  detBesluittypeNaam: string;
-  ozBesluittypeId: string;
-};
-
 type SaveBesluittypeMappingsRequest = {
   mappings: BesluittypeMappingItem[];
 };
 
 interface Props {
-  mappingId: string;
+  zaaktypeVersieId: string;
   detZaaktype: DETZaaktype;
   ozZaaktype: OZZaaktype;
   disabled: boolean;
@@ -100,8 +96,8 @@ const mappingsModel = ref<Mapping[]>([]);
 const fetchMappings = async () => {
   isLoading.value = true;
   try {
-    mappingsFromServer.value = await get<BesluittypeMappingsResponse[]>(
-      `/api/mappings/${props.mappingId}/besluittypen`
+    mappingsFromServer.value = await get<BesluittypeMapping[]>(
+      `/api/mappings/versies/${props.zaaktypeVersieId}/besluittypen`
     );
   } catch (error) {
     toast.add({ text: `Fout bij ophalen van de besluittype mappings - ${error}`, type: "error" });
@@ -121,7 +117,7 @@ const saveMappings = async () => {
         ozBesluittypeId: targetId
       }));
 
-    await post(`/api/mappings/${props.mappingId}/besluittypen`, {
+    await post(`/api/mappings/versies/${props.zaaktypeVersieId}/besluittypen`, {
       mappings: mappingsToSave
     } as SaveBesluittypeMappingsRequest);
 
@@ -142,7 +138,7 @@ const handleCancel = () => {
 
 // trigger fetching mappings whenever the mapping id or target zaaktype changes
 watch(
-  [() => props.mappingId, () => props.ozZaaktype],
+  [() => props.zaaktypeVersieId, () => props.ozZaaktype],
   () => {
     fetchMappings();
   },
@@ -154,5 +150,8 @@ watch(validMappings, (v) => {
   mappingsModel.value = v;
 });
 
-watch(isComplete, (v) => emit("update:complete", v), { immediate: true });
+// only report once the mappings are loaded, so the parent knows when completeness is known
+watch([isComplete, isLoading], ([complete, loading]) => {
+  if (!loading) emit("update:complete", complete);
+});
 </script>

@@ -30,6 +30,7 @@ import MappingGrid, { type MappingItem, type Mapping } from "@/components/Mappin
 import toast from "@/components/toast/toast";
 import { get, post } from "@/utils/fetchWrapper";
 import type { OZZaaktype } from "@/services/ozService";
+import type { VertrouwelijkheidMapping } from "@/types/datamigratie";
 import type { DETZaaktype } from "@/services/detService";
 
 type VertrouwelijkheidMappingItem = {
@@ -37,17 +38,12 @@ type VertrouwelijkheidMappingItem = {
   ozVertrouwelijkheidaanduiding: string | null;
 };
 
-type VertrouwelijkheidMappingResponse = {
-  detVertrouwelijkheid: boolean;
-  ozVertrouwelijkheidaanduiding: string;
-};
-
 type SaveVertrouwelijkheidMappingsRequest = {
   mappings: VertrouwelijkheidMappingItem[];
 };
 
 interface Props {
-  mappingId: string;
+  zaaktypeVersieId: string;
   detZaaktype: DETZaaktype;
   ozZaaktype: OZZaaktype;
   disabled: boolean;
@@ -75,8 +71,8 @@ const fetchMappings = async () => {
   isLoading.value = true;
   try {
     mappingsModel.value = (
-      await get<VertrouwelijkheidMappingResponse[]>(
-        `/api/mappings/${props.mappingId}/vertrouwelijkheid`
+      await get<VertrouwelijkheidMapping[]>(
+        `/api/mappings/versies/${props.zaaktypeVersieId}/vertrouwelijkheid`
       )
     ).map((m) => ({
       sourceId: m.detVertrouwelijkheid.toString(),
@@ -103,7 +99,7 @@ const saveMappings = async () => {
         ozVertrouwelijkheidaanduiding: targetId
       }));
 
-    await post(`/api/mappings/${props.mappingId}/vertrouwelijkheid`, {
+    await post(`/api/mappings/versies/${props.zaaktypeVersieId}/vertrouwelijkheid`, {
       mappings: mappingsToSave
     } as SaveVertrouwelijkheidMappingsRequest);
 
@@ -128,7 +124,7 @@ const handleCancel = () => {
 
 // Trigger fetching mappings whenever the mapping id changes
 watch(
-  () => props.mappingId,
+  () => props.zaaktypeVersieId,
   async () => {
     await fetchMappings();
   },
@@ -147,6 +143,7 @@ watchEffect(() => {
   });
 
   allMapped.value = isMappingComplete;
-  emit("update:complete", isMappingComplete && allMapped.value);
+  // only report once the mappings are loaded, so the parent knows when completeness is known
+  if (!isLoading.value) emit("update:complete", isMappingComplete);
 });
 </script>

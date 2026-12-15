@@ -30,6 +30,7 @@ import MappingGrid, { type MappingItem, type Mapping } from "@/components/Mappin
 import toast from "@/components/toast/toast";
 import type { DETZaaktype } from "@/services/detService";
 import type { OZZaaktype } from "@/services/ozService";
+import type { DocumenttypeMapping } from "@/types/datamigratie";
 import { get, post } from "@/utils/fetchWrapper";
 
 type DocumenttypeMappingItem = {
@@ -37,17 +38,12 @@ type DocumenttypeMappingItem = {
   ozInformatieobjecttypeUrl: string | null;
 };
 
-type DocumenttypeMappingResponse = {
-  detDocumenttypeNaam: string;
-  ozInformatieobjecttypeUrl: string;
-};
-
 type SaveDocumenttypeMappingsRequest = {
   mappings: DocumenttypeMappingItem[];
 };
 
 interface Props {
-  mappingId: string;
+  zaaktypeVersieId: string;
   detZaaktype: DETZaaktype;
   ozZaaktype: OZZaaktype;
   disabled: boolean;
@@ -59,7 +55,7 @@ const emit = defineEmits<{
   (e: "update:complete", value: boolean): void;
 }>();
 
-const mappingsFromServer = ref<DocumenttypeMappingResponse[]>([]);
+const mappingsFromServer = ref<DocumenttypeMapping[]>([]);
 
 const validMappings = computed(
   () =>
@@ -74,8 +70,7 @@ const validMappings = computed(
 const isLoading = ref(false);
 
 const allMapped = computed(
-  () =>
-    validMappings.value.length > 0 && validMappings.value.every(({ targetId }) => targetId)
+  () => validMappings.value.length > 0 && validMappings.value.every(({ targetId }) => targetId)
 );
 
 const sourceItems = computed<MappingItem[]>(() => {
@@ -103,8 +98,8 @@ const mappingsModel = ref<Mapping[]>([]);
 const fetchMappings = async () => {
   isLoading.value = true;
   try {
-    mappingsFromServer.value = await get<DocumenttypeMappingResponse[]>(
-      `/api/mappings/${props.mappingId}/documenttypen`
+    mappingsFromServer.value = await get<DocumenttypeMapping[]>(
+      `/api/mappings/versies/${props.zaaktypeVersieId}/documenttypen`
     );
   } catch (error) {
     toast.add({ text: `Fout bij ophalen van de documenttype mappings - ${error}`, type: "error" });
@@ -124,7 +119,7 @@ const saveMappings = async () => {
         ozInformatieobjecttypeUrl: targetId
       }));
 
-    await post(`/api/mappings/${props.mappingId}/documenttypen`, {
+    await post(`/api/mappings/versies/${props.zaaktypeVersieId}/documenttypen`, {
       mappings: mappingsToSave
     } as SaveDocumenttypeMappingsRequest);
 
@@ -145,7 +140,7 @@ const handleCancel = () => {
 
 // trigger fetching mappings whenever the mapping id or target zaaktype changes
 watch(
-  [() => props.mappingId, () => props.ozZaaktype],
+  [() => props.zaaktypeVersieId, () => props.ozZaaktype],
   () => {
     fetchMappings();
   },
@@ -157,5 +152,8 @@ watch(validMappings, (value) => {
   mappingsModel.value = value;
 });
 
-watch(allMapped, (v) => emit("update:complete", v));
+// only report once the mappings are loaded, so the parent knows when completeness is known
+watch([allMapped, isLoading], ([complete, loading]) => {
+  if (!loading) emit("update:complete", complete);
+});
 </script>
