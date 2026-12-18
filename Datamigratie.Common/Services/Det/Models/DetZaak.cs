@@ -25,6 +25,8 @@ namespace Datamigratie.Common.Services.Det.Models
         public string? ExterneIdentificatie { get; set; }
         public DateOnly? Fataledatum { get; set; }
         public bool GeautoriseerdVoorMedewerkers { get; set; }
+        /// <summary>e-Suite usernames of the employees authorised for this zaak. Not guaranteed to be filled when the flag is set, or empty when it is not.</summary>
+        public List<string>? GeautoriseerdeMedewerkers { get; set; }
         public bool Heropend { get; set; }
         public DetResultaat? Resultaat { get; set; }
         public DetStatus? ZaakStatus { get; set; }

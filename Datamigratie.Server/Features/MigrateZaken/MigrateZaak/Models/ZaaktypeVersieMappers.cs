@@ -14,5 +14,10 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak.Models
         public required Mappers Mappers { get; init; }
 
         public required SelectielijstGrondslag Grondslag { get; init; }
+
+        /// <summary>
+        /// The eigenschap <see cref="ZaakGeautoriseerd.EigenschapNaam"/> of this OZ zaaktype version, added to zaken with zaakspecifieke autorisatie.
+        /// </summary>
+        public required Uri ZaakGeautoriseerdEigenschapUrl { get; init; }
     }
 }

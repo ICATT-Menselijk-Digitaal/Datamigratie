@@ -15,6 +15,7 @@ using Datamigratie.Server.Features.MigrateZaken.ManageMigrations.StartMigration.
 using Datamigratie.Server.Features.MigrateZaken.ManageMigrations.StartMigration.ValidateMappings.Roltype;
 using Datamigratie.Server.Features.MigrateZaken.ManageMigrations.StartMigration.ValidateMappings.Status;
 using Datamigratie.Server.Features.MigrateZaken.ManageMigrations.StartMigration.ValidateMappings.Vertrouwelijkheid;
+using Datamigratie.Server.Features.MigrateZaken.ManageMigrations.StartMigration.ValidateMappings.ZaakGeautoriseerd;
 using Datamigratie.Server.Features.MigrateZaken.MigrateZaak.Grondslag;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -25,6 +26,7 @@ namespace Datamigratie.Tests.Server.Features.MigrateZaken.ManageMigrations.Start
 public class BuildMigrationQueueItemServiceTests
 {
     private const string DetZaaktypeId = "zaaktype-001";
+    private static readonly Uri EigenschapUrl = new("https://openzaak.example.com/catalogi/api/v1/eigenschappen/00000000-0000-0000-0000-000000000001");
 
     private readonly DatamigratieDbContext _context = new(new DbContextOptionsBuilder<DatamigratieDbContext>()
         .UseInMemoryDatabase(Guid.NewGuid().ToString())
@@ -39,6 +41,7 @@ public class BuildMigrationQueueItemServiceTests
     private readonly Mock<IValidateBesluittypeMappingsService> _besluittype = new();
     private readonly Mock<IValidatePdfInformatieobjecttypeMappingService> _pdf = new();
     private readonly Mock<IValidateRoltypeMappingsService> _roltype = new();
+    private readonly Mock<IValidateZaakGeautoriseerdEigenschapService> _zaakGeautoriseerd = new();
     private readonly Mock<IGetSelectielijstGrondslagService> _grondslag = new();
 
     public BuildMigrationQueueItemServiceTests()
@@ -57,6 +60,7 @@ public class BuildMigrationQueueItemServiceTests
         _pdf.Setup(s => s.ValidateAndGetPdfInformatieobjecttypeMapping(It.IsAny<DetZaaktypeDetail>(), It.IsAny<Guid>()))
             .ReturnsAsync((true, new Uri("https://openzaak.example.com/catalogi/api/v1/informatieobjecttypen/1")));
         _roltype.Setup(s => s.ValidateAndGetRoltypeMappings(It.IsAny<string>(), It.IsAny<Guid>())).ReturnsAsync((true, []));
+        _zaakGeautoriseerd.Setup(s => s.ValidateAndGetEigenschap(It.IsAny<Uri>())).ReturnsAsync((true, EigenschapUrl));
         _grondslag.Setup(s => s.GetAsync(It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<IReadOnlyDictionary<string, Uri>>()))
             .ReturnsAsync(new SelectielijstGrondslag { ProcestypeNummer = 6, SelectielijstklassePerDetResultaat = new Dictionary<string, string>() });
     }
@@ -83,6 +87,7 @@ public class BuildMigrationQueueItemServiceTests
             _besluittype.Object,
             _pdf.Object,
             _roltype.Object,
+            _zaakGeautoriseerd.Object,
             _grondslag.Object,
             Options.Create(new OpenZaakApiOptions { BaseUrl = "https://openzaak.example.com/" }));
     }
@@ -147,5 +152,33 @@ public class BuildMigrationQueueItemServiceTests
 
         Assert.Contains("Not all DET statuses", exception.Message);
         Assert.Contains("selectielijst year 2017", exception.Message);
+    }
+
+    [Fact]
+    public async Task ValidateAndBuildAsync_UsesTheEigenschapOfTheZaaktypeVersion()
+    {
+        var versie = _context.AddZaaktypenMappingWithVersie(DetZaaktypeId);
+
+        var queueItem = await CreateService().ValidateAndBuildAsync(DetZaaktypeId, Mock.Of<IZakenSelector>());
+
+        Assert.Equal(EigenschapUrl, Assert.Single(queueItem.Versies).ZaakGeautoriseerdEigenschapUrl);
+        _zaakGeautoriseerd.Verify(s => s.ValidateAndGetEigenschap(
+            new Uri($"https://openzaak.example.com/catalogi/api/v1/zaaktypen/{versie.OzZaaktypeVersieId}")));
+    }
+
+    [Fact]
+    public async Task ValidateAndBuildAsync_Throws_NamingTheYearAndEigenschap_WhenTheZaaktypeLacksTheEigenschap()
+    {
+        var versie2020 = _context.AddZaaktypenMappingWithVersie(DetZaaktypeId);
+        var versie2017 = _context.AddVersie(versie2020.ZaaktypenMappingId, 2017);
+        _zaakGeautoriseerd.Setup(s => s.ValidateAndGetEigenschap(
+                new Uri($"https://openzaak.example.com/catalogi/api/v1/zaaktypen/{versie2017.OzZaaktypeVersieId}")))
+            .ReturnsAsync((false, null));
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => CreateService().ValidateAndBuildAsync(DetZaaktypeId, Mock.Of<IZakenSelector>()));
+
+        Assert.Contains("ZAAK_GEAUTORISEERD", exception.Message);
+        Assert.Contains("selectielijstjaar 2017", exception.Message);
     }
 }

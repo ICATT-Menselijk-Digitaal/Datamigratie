@@ -31,6 +31,7 @@ using Datamigratie.Server.Features.MigrateZaken.ManageMigrations.StartMigration.
 using Datamigratie.Server.Features.Map.ZaaktypeMapping.MapZaaktypeDetails.RoltypeMapping.ShowRoltypeMappings;
 using Datamigratie.Server.Features.Map.ZaaktypeMapping.MapZaaktypeDetails.RoltypeMapping.SaveRoltypeMappings;
 using Datamigratie.Server.Features.MigrateZaken.ManageMigrations.StartMigration.ValidateMappings.Roltype;
+using Datamigratie.Server.Features.MigrateZaken.ManageMigrations.StartMigration.ValidateMappings.ZaakGeautoriseerd;
 
 namespace Datamigratie.Server.Config
 {
@@ -74,6 +75,7 @@ namespace Datamigratie.Server.Config
             services.AddScoped<IShowRoltypeMappingsService, ShowRoltypeMappingsService>();
             services.AddScoped<ISaveRoltypeMappingsService, SaveRoltypeMappingsService>();
             services.AddScoped<IValidateRoltypeMappingsService, ValidateRoltypeMappingsService>();
+            services.AddScoped<IValidateZaakGeautoriseerdEigenschapService, ValidateZaakGeautoriseerdEigenschapService>();
 
             services.AddHostedService<StartMigrationBackgroundService>();
             services.AddSingleton<IMigrationBackgroundTaskQueue>(ctx =>

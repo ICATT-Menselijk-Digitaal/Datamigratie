@@ -42,6 +42,7 @@ public class StartMigrationServiceTests
                 {
                     SelectielijstJaar = 2020,
                     OzZaaktypeVersieId = Guid.Empty,
+                    ZaakGeautoriseerdEigenschapUrl = new Uri("https://openzaak.example.com/catalogi/api/v1/eigenschappen/zaak-geautoriseerd"),
                     Grondslag = new()
                     {
                         ProcestypeNummer = 6,
@@ -168,6 +169,46 @@ public class StartMigrationServiceTests
         Assert.Equal("zaak-001", record.OzZaaknummer);
     }
 
+    [Theory]
+    [InlineData("jan,piet")]
+    [InlineData("")]
+    public async Task PerformMigrationAsync_ZaakGeautoriseerd_RecordsTheUsernames(string medewerkersCsv)
+    {
+        const bool geautoriseerd = true;
+        var medewerkers = medewerkersCsv.Split(',', StringSplitOptions.RemoveEmptyEntries);
+        await using var context = CreateContext();
+        var migrateZaak = new Mock<IMigrateZaakService>();
+        migrateZaak.Setup(s => s.MigrateZaak(It.IsAny<string>(), It.IsAny<IReadOnlyList<ZaaktypeVersieMappers>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(MigrateZaakResult.Success("zaak-001", "ok", null, geautoriseerd, medewerkers));
+        var selector = new Mock<IZakenSelector>();
+        selector.Setup(s => s.SelectZakenAsync(ZaaktypeId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new DetZaakMinimal { FunctioneleIdentificatie = "zaak-001", Open = false }]);
+
+        await CreateSut(context, migrateZaak).PerformMigrationAsync(CreateQueueItem(selector.Object), CancellationToken.None);
+
+        var record = await context.MigrationRecords.SingleAsync();
+        Assert.True(record.GeautoriseerdVoorMedewerkers);
+        Assert.Equal(medewerkers, record.GeautoriseerdeMedewerkers);
+    }
+
+    [Fact]
+    public async Task PerformMigrationAsync_ZaakNotGeautoriseerd_DoesNotRecordUsernames()
+    {
+        await using var context = CreateContext();
+        var migrateZaak = new Mock<IMigrateZaakService>();
+        migrateZaak.Setup(s => s.MigrateZaak(It.IsAny<string>(), It.IsAny<IReadOnlyList<ZaaktypeVersieMappers>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(MigrateZaakResult.Success("zaak-001", "ok", null, false, ["jan"]));
+        var selector = new Mock<IZakenSelector>();
+        selector.Setup(s => s.SelectZakenAsync(ZaaktypeId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new DetZaakMinimal { FunctioneleIdentificatie = "zaak-001", Open = false }]);
+
+        await CreateSut(context, migrateZaak).PerformMigrationAsync(CreateQueueItem(selector.Object), CancellationToken.None);
+
+        var record = await context.MigrationRecords.SingleAsync();
+        Assert.False(record.GeautoriseerdVoorMedewerkers);
+        Assert.Null(record.GeautoriseerdeMedewerkers);
+    }
+
     [Fact]
     public async Task PerformMigrationAsync_FailedZaak_IncrementsFailedRecords()
     {
@@ -216,6 +257,7 @@ public class StartMigrationServiceTests
             SelectielijstJaar = 2017,
             OzZaaktypeVersieId = ozZaaktypeVersieId,
             Mappers = null!,
+            ZaakGeautoriseerdEigenschapUrl = new Uri("https://openzaak.example.com/catalogi/api/v1/eigenschappen/zaak-geautoriseerd"),
             Grondslag = null!
         };
         var result = isSuccess
