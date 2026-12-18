@@ -15,6 +15,7 @@ using Datamigratie.Server.Features.MigrateZaken.ManageMigrations.StartMigration.
 using Datamigratie.Server.Features.MigrateZaken.ManageMigrations.StartMigration.ValidateMappings.Resultaat;
 using Datamigratie.Server.Features.MigrateZaken.ManageMigrations.StartMigration.ValidateMappings.Roltype;
 using Datamigratie.Server.Features.MigrateZaken.ManageMigrations.StartMigration.ValidateMappings.Status;
+using Datamigratie.Server.Features.MigrateZaken.ManageMigrations.StartMigration.ValidateMappings.ZaakGeautoriseerd;
 using Datamigratie.Server.Features.MigrateZaken.ManageMigrations.StartMigration.ValidateMappings.Vertrouwelijkheid;
 using Datamigratie.Server.Features.MigrateZaken.MigrateZaak.Mappers;
 using Datamigratie.Server.Features.MigrateZaken.MigrateZaak.Models;
@@ -41,6 +42,7 @@ public class BuildMigrationQueueItemService(
     IValidateBesluittypeMappingsService validateBesluittypeMappingsService,
     IValidatePdfInformatieobjecttypeMappingService validatePdfInformatieobjecttypeMappingService,
     IValidateRoltypeMappingsService validateRoltypeMappingsService,
+    IValidateZaakGeautoriseerdEigenschapService validateZaakGeautoriseerdEigenschapService,
     IGetSelectielijstGrondslagService getSelectielijstGrondslagService,
     IOptions<OpenZaakApiOptions> openZaakOptions) : IBuildMigrationQueueItemService
 {
@@ -75,7 +77,8 @@ public class BuildMigrationQueueItemService(
                 SelectielijstJaar = versie.SelectielijstJaar,
                 OzZaaktypeVersieId = versie.OzZaaktypeVersieId,
                 Mappers = await BuildMappersAsync(detZaaktype, versie, resultaattypeMappings, rsin, documentstatusMappings, kenmerk),
-                Grondslag = await getSelectielijstGrondslagService.GetAsync(versie.OzZaaktypeVersieId, versie.SelectielijstJaar, resultaattypeMappings)
+                Grondslag = await getSelectielijstGrondslagService.GetAsync(versie.OzZaaktypeVersieId, versie.SelectielijstJaar, resultaattypeMappings),
+                ZaakGeautoriseerdEigenschapUrl = await GetZaakGeautoriseerdEigenschapUrlAsync(versie)
             });
         }
 
@@ -186,6 +189,14 @@ public class BuildMigrationQueueItemService(
         var (isValid, mappings) = await validateRoltypeMappingsService.ValidateAndGetRoltypeMappings(detZaaktypeId, versie.Id);
         return isValid ? mappings
             : throw new InvalidOperationException($"Not all DET rollen have been mapped to OZ roltypen for selectielijst year {versie.SelectielijstJaar}. Please configure roltype mappings first.");
+    }
+
+    private async Task<Uri> GetZaakGeautoriseerdEigenschapUrlAsync(ZaaktypeVersieMapping versie)
+    {
+        var ozZaaktypeUrl = new Uri($"{_openZaakBaseUrl}catalogi/api/v1/zaaktypen/{versie.OzZaaktypeVersieId}");
+        var (isValid, url) = await validateZaakGeautoriseerdEigenschapService.ValidateAndGetEigenschap(ozZaaktypeUrl);
+        return isValid && url is not null ? url
+            : throw new InvalidOperationException($"Het OpenZaak-zaaktype voor selectielijstjaar {versie.SelectielijstJaar} heeft geen zaakeigenschap '{MigrateZaak.ZaakGeautoriseerd.EigenschapNaam}'. Voeg deze eigenschap toe aan het zaaktype in OpenZaak voordat u de migratie start.");
     }
 
     /// <summary>

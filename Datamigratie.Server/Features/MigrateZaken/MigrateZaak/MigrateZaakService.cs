@@ -132,6 +132,9 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
                 // Migrate rollen (e.g. Behandelaar) to OpenZaak
                 await ExecuteRolPlansAsync(rolRequests, createdZaak, token);
 
+                // Mark zaken with zaakspecifieke autorisatie so ZAC shields them
+                await ExecuteZaakGeautoriseerdPlanAsync(detZaak, createdZaak, versie, token);
+
             }
             catch (Exception ex)
             {
@@ -163,7 +166,7 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
             activity?.SetTag("zaak.document.version.count", versionCount);
             activity?.SetTag("zaak.besluit.count", besluitCount);
 
-            return MigrateZaakResult.Success(createdZaak.Identificatie, "De zaak is aangemaakt in het doelsysteem", versie);
+            return MigrateZaakResult.Success(createdZaak.Identificatie, "De zaak is aangemaakt in het doelsysteem", versie, detZaak.GeautoriseerdVoorMedewerkers, detZaak.GeautoriseerdeMedewerkers);
         }
 
         /// <summary>
@@ -390,6 +393,24 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
             await _openZaakApiClient.CreateStatus(plan);
         }
 
+        private async Task ExecuteZaakGeautoriseerdPlanAsync(DetZaak detZaak, OzZaak createdZaak, ZaaktypeVersieMappers versie, CancellationToken token)
+        {
+            // only the flag decides; a list of usernames without the flag does not mark the zaak
+            if (!detZaak.GeautoriseerdVoorMedewerkers) return;
+
+            using var activity = ActivitySource.StartActivity("MigrateZaakGeautoriseerd");
+
+            await _openZaakApiClient.CreateZaakeigenschap(
+                OzUrlToGuidConverter.ExtractUuidFromUrl(createdZaak.Url.ToString()),
+                new CreateOzZaakeigenschapRequest
+                {
+                    Zaak = createdZaak.Url,
+                    Eigenschap = versie.ZaakGeautoriseerdEigenschapUrl,
+                    Waarde = ZaakGeautoriseerd.Waarde
+                },
+                token);
+        }
+
         private async Task ExecuteRolPlansAsync(IReadOnlyCollection<OzCreateRolRequest> rollen, OzZaak createdZaak, CancellationToken token)
         {
             List<OzRoltype>? ozRoltypes = null;
@@ -577,8 +598,20 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
         /// </summary>
         public Guid? OzZaaktypeVersieId { get; }
 
-        private MigrateZaakResult(bool isSuccess, string zaaknummer, string? message = null, string? details = null, int? statuscode = null, bool circuitOpen = false, ZaaktypeVersieMappers? versie = null)
+        /// <summary>
+        /// Whether the zaak has zaakspecifieke autorisatie in the e-Suite (and so got the zaakeigenschap in OpenZaak).
+        /// </summary>
+        public bool GeautoriseerdVoorMedewerkers { get; }
+
+        /// <summary>
+        /// The e-Suite usernames authorised for the zaak; empty when there are none.
+        /// </summary>
+        public IReadOnlyList<string> GeautoriseerdeMedewerkers { get; }
+
+        private MigrateZaakResult(bool isSuccess, string zaaknummer, string? message = null, string? details = null, int? statuscode = null, bool circuitOpen = false, ZaaktypeVersieMappers? versie = null, bool geautoriseerdVoorMedewerkers = false, IReadOnlyList<string>? geautoriseerdeMedewerkers = null)
         {
+            GeautoriseerdVoorMedewerkers = geautoriseerdVoorMedewerkers;
+            GeautoriseerdeMedewerkers = geautoriseerdeMedewerkers ?? [];
             IsSuccess = isSuccess;
             Zaaknummer = zaaknummer;
             Message = message;
@@ -588,7 +621,7 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
             SelectielijstJaar = versie?.SelectielijstJaar;
             OzZaaktypeVersieId = versie?.OzZaaktypeVersieId;
         }
-        public static MigrateZaakResult Success(string zaaknummer, string messsage, ZaaktypeVersieMappers? versie = null) => new(true, zaaknummer, messsage, versie: versie);
+        public static MigrateZaakResult Success(string zaaknummer, string messsage, ZaaktypeVersieMappers? versie = null, bool geautoriseerdVoorMedewerkers = false, IReadOnlyList<string>? geautoriseerdeMedewerkers = null) => new(true, zaaknummer, messsage, versie: versie, geautoriseerdVoorMedewerkers: geautoriseerdVoorMedewerkers, geautoriseerdeMedewerkers: geautoriseerdeMedewerkers);
         public static MigrateZaakResult Failed(string zaaknummer, string messsage, string details, int? statuscode, bool circuitOpen = false, ZaaktypeVersieMappers? versie = null) => new(false, zaaknummer, messsage, details, statuscode, circuitOpen, versie);
     }
 
