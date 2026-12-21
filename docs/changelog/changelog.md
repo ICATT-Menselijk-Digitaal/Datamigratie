@@ -3,7 +3,7 @@
 ## Unreleased
 
 - [Selectielijst / Grondslag](https://dimpact.atlassian.net/browse/DATA-247)
-- Mark zaken with zaakspecifieke autorisatie (zaakeigenschap `ZAAK_GEAUTORISEERD`) and show a list of the authorized employees per migration (GitHub issue #246, Jira link to be added)
+- [Mark zaken with zaakspecifieke autorisatie (zaakeigenschap `ZAAK_GEAUTORISEERD`) and show a list of the authorized employees per migration](https://github.com/ICATT-Menselijk-Digitaal/Datamigratie/issues/246)
 
 ### Let op: zaakeigenschap ZAAK_GEAUTORISEERD
 Het OpenZaak-zaaktype moet de zaakeigenschap `ZAAK_GEAUTORISEERD` hebben voordat het gemigreerd kan worden. Zonder deze eigenschap kan de migratie niet worden gestart. Zie de migratie handleiding.
