@@ -146,6 +146,8 @@ public class StartMigrationService(
                 OzZaaknummer = result.Zaaknummer,
                 SelectielijstJaar = result.SelectielijstJaar,
                 OzZaaktypeVersieId = result.OzZaaktypeVersieId,
+                GeautoriseerdVoorMedewerkers = result.GeautoriseerdVoorMedewerkers,
+                GeautoriseerdeMedewerkers = result.GeautoriseerdVoorMedewerkers ? [.. result.GeautoriseerdeMedewerkers] : null,
                 ProcessedAt = DateTime.UtcNow
             }
             : new MigrationRecord
