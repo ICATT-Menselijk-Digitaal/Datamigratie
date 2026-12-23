@@ -99,7 +99,6 @@ Custom metrics and traces were added to the `Datamigratie.Server` meter/activity
 | --------------------------------------- | ------------- | ---------- | ------------------------------------------------- | ------------------------------------------------------------------ |
 | `migration.duration`                    | Histogram     | ms         | —                                                 | Duration of a full migration run (all zaken for one zaaktype)      |
 | `migration.zaak.duration`               | Histogram     | ms         | `result` = `succeeded` \| `failed`, `migration.id` | End-to-end duration of migrating a single zaak                     |
-| `migration.zaak.active`                 | UpDownCounter | {zaak}     | —                                                 | Zaken being migrated at the same time (compare with concurrency)   |
 | `migration.progress.save.duration`      | Histogram     | ms         | —                                                 | Saving the migration progress after each zaak (single writer)      |
 | `migration.zaak.document.count`         | Histogram     | {document} | `has_documents`                                   | Number of documents per zaak                                       |
 | `migration.zaak.document.version.count` | Histogram     | {version}  | `has_documents`                                   | Total number of document versions per zaak                         |

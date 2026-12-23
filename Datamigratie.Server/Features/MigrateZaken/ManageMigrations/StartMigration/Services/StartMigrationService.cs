@@ -33,10 +33,6 @@ public class StartMigrationService(
     private static readonly Histogram<double> MigrationDurationHistogram =
         Meter.CreateHistogram<double>("migration.duration", "ms", "Duration of a full migration run");
 
-    // Zaken being migrated right now; stays below the concurrency limit when something else is the bottleneck
-    private static readonly UpDownCounter<int> ActiveZakenCounter =
-        Meter.CreateUpDownCounter<int>("migration.zaak.active", "{zaak}", "Number of zaken being migrated at the same time");
-
     // Duration of saving the progress of a migration after each zaak; one writer saves for all parallel zaken
     private static readonly Histogram<double> ProgressSaveDurationHistogram =
         Meter.CreateHistogram<double>("migration.progress.save.duration", "ms", "Duration of saving the migration progress after a zaak");
@@ -127,16 +123,7 @@ public class StartMigrationService(
                 new ParallelOptions { CancellationToken = ctSource.Token, MaxDegreeOfParallelism = concurrencyLimit },
                 async (zaak, parallelCt) =>
                 {
-                    MigrateZaakResult result;
-                    ActiveZakenCounter.Add(1);
-                    try
-                    {
-                        result = await migrateZaakService.MigrateZaak(zaak.FunctioneleIdentificatie, queueItem.Versies, parallelCt);
-                    }
-                    finally
-                    {
-                        ActiveZakenCounter.Add(-1);
-                    }
+                    var result = await migrateZaakService.MigrateZaak(zaak.FunctioneleIdentificatie, queueItem.Versies, parallelCt);
                     LogMigrationResult(zaak.FunctioneleIdentificatie, result);
                     var record = CreateMigrationRecord(migration.Id, zaak.FunctioneleIdentificatie, result);
                     // don't use the cancellationtoken here, otherwise we might not register this attempt in the database if the whole migration fails!
