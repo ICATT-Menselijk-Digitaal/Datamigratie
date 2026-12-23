@@ -3,6 +3,7 @@
 ## Unreleased
 
 - [Selectielijst / Grondslag](https://dimpact.atlassian.net/browse/DATA-247)
+- [OpenTelemetry metrics naar Application Insights](https://dimpact.atlassian.net/browse/DATA-249)
 
 ### Let op: zaaktypen opnieuw koppelen en mappen
 Zaaktypen worden nu gemapt per versie van het Open Zaak zaaktype, één per selectielijstjaar. De bestaande zaaktypekoppelingen en hun mappings (statussen, resultaten, rollen, documenttypen, besluittypen, PDF-informatieobjecttype, vertrouwelijkheid en publicatieniveau) worden bij de update verwijderd. Koppel en map de zaaktypen na de update opnieuw. De RSIN, de documentstatus mappings en de migratiegeschiedenis blijven bewaard.
