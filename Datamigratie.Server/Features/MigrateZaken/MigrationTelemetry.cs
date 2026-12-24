@@ -13,8 +13,4 @@ public static class MigrationTelemetry
 
     public static readonly ActivitySource ActivitySource = new(Name);
     public static readonly Meter Meter = new(Name);
-
-    // Set on the trace of a migration run and read by the zaken of that run, so their traces and metrics can be grouped per run
-    public const string MigrationIdBaggage = "migration.id";
-    public const string ConcurrencyBaggage = "migration.concurrency";
 }

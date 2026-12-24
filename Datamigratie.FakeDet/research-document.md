@@ -109,7 +109,7 @@ Besides our own meter, Application Insights also receives the http client metric
 
 ## Traces (activity spans)
 
-Every migration run is one trace (`Migration`); every zaak is its own trace (`MigrateZaak`) with a link to the trace of its run. One trace with all zaken would be too big to view.
+Every migration run is one trace (`Migration`); every zaak is its own trace (`MigrateZaak`) with the `migration.id` of its run. One trace with all zaken would be too big to view.
 
 | Span name                 | Scope       | Tags set                                                                                                                                                                       |
 | ------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

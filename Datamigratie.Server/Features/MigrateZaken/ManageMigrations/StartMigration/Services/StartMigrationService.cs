@@ -47,14 +47,11 @@ public class StartMigrationService(
 
         var concurrencyLimit = Math.Max(1, _migrationOptions.ZaakConcurrencyLimit);
 
-        // One trace per run; every zaak gets its own trace linked to this one (see MigrateZaakService).
-        // The baggage passes the run to the zaken, so their traces and metrics can be grouped per run.
+        // One trace per run; every zaak gets its own trace with the same migration.id (see MigrateZaakService)
         using var activity = ActivitySource.StartActivity("Migration");
         activity?.SetTag("migration.id", migration.Id);
         activity?.SetTag("migration.zaaktype", migrationQueueItem.DetZaaktypeId);
         activity?.SetTag("migration.concurrency", concurrencyLimit);
-        activity?.AddBaggage(MigrationTelemetry.MigrationIdBaggage, migration.Id.ToString());
-        activity?.AddBaggage(MigrationTelemetry.ConcurrencyBaggage, concurrencyLimit.ToString());
 
         List<DetZaakMinimal> closedZaken;
         using (var selectActivity = ActivitySource.StartActivity("SelectZaken"))
@@ -91,6 +88,7 @@ public class StartMigrationService(
     private async Task ExecuteMigration(Data.Entities.Migration migration, List<DetZaakMinimal> zaken, MigrationQueueItem queueItem, int concurrencyLimit, CancellationToken ct)
     {
         var channel = Channel.CreateUnbounded<MigrationRecord>();
+        var run = new MigrationRun(migration.Id, concurrencyLimit);
 
         var sw = Stopwatch.StartNew();
 
@@ -123,7 +121,7 @@ public class StartMigrationService(
                 new ParallelOptions { CancellationToken = ctSource.Token, MaxDegreeOfParallelism = concurrencyLimit },
                 async (zaak, parallelCt) =>
                 {
-                    var result = await migrateZaakService.MigrateZaak(zaak.FunctioneleIdentificatie, queueItem.Versies, parallelCt);
+                    var result = await migrateZaakService.MigrateZaak(zaak.FunctioneleIdentificatie, queueItem.Versies, run, parallelCt);
                     LogMigrationResult(zaak.FunctioneleIdentificatie, result);
                     var record = CreateMigrationRecord(migration.Id, zaak.FunctioneleIdentificatie, result);
                     // don't use the cancellationtoken here, otherwise we might not register this attempt in the database if the whole migration fails!

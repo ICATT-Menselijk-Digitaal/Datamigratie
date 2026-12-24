@@ -16,7 +16,8 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
     public interface IMigrateZaakService
     {
         /// <param name="versies">The mappers per zaaktype version; the zaak is migrated with the version of its selectielijst year</param>
-        public Task<MigrateZaakResult> MigrateZaak(string zaaknummer, IReadOnlyList<ZaaktypeVersieMappers> versies, CancellationToken token = default);
+        /// <param name="run">The migration run the zaak is part of; null outside a run</param>
+        public Task<MigrateZaakResult> MigrateZaak(string zaaknummer, IReadOnlyList<ZaaktypeVersieMappers> versies, MigrationRun? run = null, CancellationToken token = default);
     }
 
     public class MigrateZaakService(
@@ -48,19 +49,17 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
 
         private readonly IOpenZaakApiClient _openZaakApiClient = openZaakApiClient;
 
-        public async Task<MigrateZaakResult> MigrateZaak(string zaaknummer, IReadOnlyList<ZaaktypeVersieMappers> versies, CancellationToken token = default)
+        public async Task<MigrateZaakResult> MigrateZaak(string zaaknummer, IReadOnlyList<ZaaktypeVersieMappers> versies, MigrationRun? run = null, CancellationToken token = default)
         {
-            // Every zaak gets its own trace, linked to the trace of its migration run: one trace with all zaken of a run is too big to view.
+            // Every zaak gets its own trace, grouped per run by migration.id: one trace with all zaken of a run is too big to view.
             // Clearing the current activity only affects this method; the caller keeps its own.
-            var run = Activity.Current;
             Activity.Current = null;
-            var migrationId = run?.GetBaggageItem(MigrationTelemetry.MigrationIdBaggage);
+            var migrationId = run?.Id;
 
-            using var activity = ActivitySource.StartActivity("MigrateZaak", ActivityKind.Internal, default(ActivityContext),
-                links: run == null ? null : [new ActivityLink(run.Context)]);
+            using var activity = ActivitySource.StartActivity("MigrateZaak");
             activity?.SetTag("zaak.identificatie", zaaknummer);
             activity?.SetTag("migration.id", migrationId);
-            activity?.SetTag("migration.concurrency", run?.GetBaggageItem(MigrationTelemetry.ConcurrencyBaggage));
+            activity?.SetTag("migration.concurrency", run?.Concurrency);
             var startTime = Stopwatch.GetTimestamp();
 
             DetZaak detZaak;
@@ -237,8 +236,8 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
         }
 
         /// <param name="versie">The zaaktype version the zaak was migrated with; null when the zaak failed before a version was chosen</param>
-        /// <param name="migrationId">The migration run the zaak is part of, as passed in the trace baggage; null outside a run</param>
-        private static MigrateZaakResult HandleException(Activity? activity, string zaaknummer, string message, Exception exception, long startTime, string? migrationId, ZaaktypeVersieMappers? versie = null)
+        /// <param name="migrationId">The migration run the zaak is part of; null outside a run</param>
+        private static MigrateZaakResult HandleException(Activity? activity, string zaaknummer, string message, Exception exception, long startTime, int? migrationId, ZaaktypeVersieMappers? versie = null)
         {
             var elapsed = Stopwatch.GetElapsedTime(startTime);
             ZaakDurationHistogram.Record(elapsed.TotalMilliseconds, new TagList { { "result", "failed" }, { "migration.id", migrationId } });
