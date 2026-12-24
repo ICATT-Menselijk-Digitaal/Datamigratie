@@ -16,7 +16,8 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
     public interface IMigrateZaakService
     {
         /// <param name="versies">The mappers per zaaktype version; the zaak is migrated with the version of its selectielijst year</param>
-        public Task<MigrateZaakResult> MigrateZaak(string zaaknummer, IReadOnlyList<ZaaktypeVersieMappers> versies, CancellationToken token = default);
+        /// <param name="run">The migration run the zaak is part of; null outside a run</param>
+        public Task<MigrateZaakResult> MigrateZaak(string zaaknummer, IReadOnlyList<ZaaktypeVersieMappers> versies, MigrationRun? run = null, CancellationToken token = default);
     }
 
     public class MigrateZaakService(
@@ -25,12 +26,19 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
         IZaakgegevensPdfGenerator pdfGenerator,
         ILogger<MigrateZaakService> logger) : IMigrateZaakService
     {
-        private static readonly ActivitySource ActivitySource = new("Datamigratie.Server");
-        private static readonly Meter Meter = new("Datamigratie.Server");
+        private static readonly ActivitySource ActivitySource = MigrationTelemetry.ActivitySource;
+        private static readonly Meter Meter = MigrationTelemetry.Meter;
 
-        // End-to-end duration of a single zaak migration, tagged result=succeeded|failed
+        // End-to-end duration of a single zaak migration, tagged result=succeeded|failed and the migration run
         private static readonly Histogram<double> ZaakDurationHistogram =
             Meter.CreateHistogram<double>("migration.zaak.duration", "ms", "End-to-end duration of migrating a single zaak");
+
+        // Size of each migrated document version; the counter gives the throughput in bytes per second
+        private static readonly Histogram<long> DocumentBytesHistogram =
+            Meter.CreateHistogram<long>("migration.document.bytes", "By", "Size of a migrated document version");
+
+        private static readonly Counter<long> DocumentBytesTransferredCounter =
+            Meter.CreateCounter<long>("migration.document.bytes.transferred", "By", "Total size of the migrated document versions");
 
         // Number of documents and total versions per zaak — context for duration outliers
         private static readonly Histogram<int> ZaakDocumentCountHistogram =
@@ -41,10 +49,17 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
 
         private readonly IOpenZaakApiClient _openZaakApiClient = openZaakApiClient;
 
-        public async Task<MigrateZaakResult> MigrateZaak(string zaaknummer, IReadOnlyList<ZaaktypeVersieMappers> versies, CancellationToken token = default)
+        public async Task<MigrateZaakResult> MigrateZaak(string zaaknummer, IReadOnlyList<ZaaktypeVersieMappers> versies, MigrationRun? run = null, CancellationToken token = default)
         {
-            using var activity = ActivitySource.StartActivity("MigrateZaak", ActivityKind.Internal);
+            // Every zaak gets its own trace, grouped per run by migration.id: one trace with all zaken of a run is too big to view.
+            // Clearing the current activity only affects this method; the caller keeps its own.
+            Activity.Current = null;
+            var migrationId = run?.Id;
+
+            using var activity = ActivitySource.StartActivity("MigrateZaak");
             activity?.SetTag("zaak.identificatie", zaaknummer);
+            activity?.SetTag("migration.id", migrationId);
+            activity?.SetTag("migration.concurrency", run?.Concurrency);
             var startTime = Stopwatch.GetTimestamp();
 
             DetZaak detZaak;
@@ -56,7 +71,7 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
             }
             catch (Exception ex)
             {
-                return HandleException(activity, zaaknummer, "De zaak kon niet worden opgehaald uit het bronsysteem.", ex, startTime);
+                return HandleException(activity, zaaknummer, "De zaak kon niet worden opgehaald uit het bronsysteem.", ex, startTime, migrationId);
             }
 
             ZaaktypeVersieMappers versie;
@@ -67,7 +82,7 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
             }
             catch (GrondslagException ex)
             {
-                return HandleException(activity, zaaknummer, ex.Message, ex, startTime);
+                return HandleException(activity, zaaknummer, ex.Message, ex, startTime, migrationId);
             }
 
             var mapping = versie.Mappers;
@@ -135,16 +150,19 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
             }
             catch (Exception ex)
             {
-                return HandleException(activity, zaaknummer, "De zaak kon niet worden aangemaakt in het doelsysteem.", ex, startTime, versie);
+                return HandleException(activity, zaaknummer, "De zaak kon niet worden aangemaakt in het doelsysteem.", ex, startTime, migrationId, versie);
             }
 
             try
             {
-                await detClient.SetZaakGemigreerd(detZaak.FunctioneleIdentificatie, true);
+                using (ActivitySource.StartActivity("SetZaakGemigreerd"))
+                {
+                    await detClient.SetZaakGemigreerd(detZaak.FunctioneleIdentificatie, true);
+                }
             }
             catch (Exception ex)
             {
-                return HandleException(activity, zaaknummer, "De zaak is aangemaakt in het doelsysteem, maar het bijwerken van de migratiestatus in het bronsysteem is mislukt.", ex, startTime, versie);
+                return HandleException(activity, zaaknummer, "De zaak is aangemaakt in het doelsysteem, maar het bijwerken van de migratiestatus in het bronsysteem is mislukt.", ex, startTime, migrationId, versie);
             }
 
             var elapsed = Stopwatch.GetElapsedTime(startTime);
@@ -153,7 +171,7 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
             var versionCount = detZaak.Documenten?.Sum(d => d.DocumentVersies.Count) ?? 0;
             var besluitCount = detZaak.Besluiten?.Count ?? 0;
 
-            ZaakDurationHistogram.Record(elapsed.TotalMilliseconds, new TagList { { "result", "succeeded" } });
+            ZaakDurationHistogram.Record(elapsed.TotalMilliseconds, new TagList { { "result", "succeeded" }, { "migration.id", migrationId } });
             ZaakDocumentCountHistogram.Record(documentCount, new TagList { { "has_documents", documentCount > 0 } });
             ZaakDocumentVersionCountHistogram.Record(versionCount, new TagList { { "has_documents", documentCount > 0 } });
 
@@ -218,10 +236,11 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
         }
 
         /// <param name="versie">The zaaktype version the zaak was migrated with; null when the zaak failed before a version was chosen</param>
-        private static MigrateZaakResult HandleException(Activity? activity, string zaaknummer, string message, Exception exception, long startTime, ZaaktypeVersieMappers? versie = null)
+        /// <param name="migrationId">The migration run the zaak is part of; null outside a run</param>
+        private static MigrateZaakResult HandleException(Activity? activity, string zaaknummer, string message, Exception exception, long startTime, int? migrationId, ZaaktypeVersieMappers? versie = null)
         {
             var elapsed = Stopwatch.GetElapsedTime(startTime);
-            ZaakDurationHistogram.Record(elapsed.TotalMilliseconds, new TagList { { "result", "failed" } });
+            ZaakDurationHistogram.Record(elapsed.TotalMilliseconds, new TagList { { "result", "failed" }, { "migration.id", migrationId } });
             activity?.SetTag("zaak.result", "failed");
             activity?.SetTag("zaak.duration_ms", elapsed.TotalMilliseconds);
             activity?.SetStatus(ActivityStatusCode.Error, exception.Message);
@@ -392,6 +411,8 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
 
         private async Task ExecuteRolPlansAsync(IReadOnlyCollection<OzCreateRolRequest> rollen, OzZaak createdZaak, CancellationToken token)
         {
+            using var activity = ActivitySource.StartActivity("MigrateRollen");
+
             List<OzRoltype>? ozRoltypes = null;
             foreach (var rol in rollen)
             {
@@ -456,6 +477,13 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
                 {
                     var versionPlan = documentPlan.Versions[i];
                     var isFirstVersion = i == 0;
+                    var bytes = versionPlan.Document.Bestandsomvang ?? 0;
+
+                    // the content streams from DET straight into OpenZaak, so the transfer time is part of the upload call:
+                    // the size tells a large document apart from a slow call
+                    using var versionActivity = ActivitySource.StartActivity("MigrateDocumentVersion");
+                    versionActivity?.SetTag("document.version", i + 1);
+                    versionActivity?.SetTag("document.bytes", bytes);
 
                     try
                     {
@@ -489,6 +517,9 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
 
                             await UpdateDocumentVersionAsync(mainDocument.Id, versionPlan.Document, versionPlan.DetInhoudId, token);
                         }
+
+                        DocumentBytesHistogram.Record(bytes);
+                        DocumentBytesTransferredCounter.Add(bytes);
                     }
                     catch (Exception ex)
                     {
@@ -502,6 +533,7 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
 
         private async Task<DetZaak> FetchZaakFromDetAsync(string zaaknummer)
         {
+            using var activity = ActivitySource.StartActivity("FetchZaakFromDet");
             logger.LogDebug("Fetching full details for zaak {Zaaknummer} from DET", zaaknummer);
 
             try
@@ -530,6 +562,8 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
         /// </summary>
         private async Task DeleteExistingZaakAndRelatedObjectsAsync(OzZaak zaak, CancellationToken token)
         {
+            using var activity = ActivitySource.StartActivity("DeleteExistingZaak");
+
             var zaakInformatieobjecten = await _openZaakApiClient.GetZaakInformatieobjectenForZaak(zaak.Url);
             var besluiten = await _openZaakApiClient.GetBesluitenForZaak(zaak.Url);
             foreach (var besluit in besluiten)

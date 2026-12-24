@@ -89,6 +89,7 @@ A Helm chart for the Datamigratie Component
 | settings.apiConnections.openZaakApi.apiUser | string | `""` |  |
 | settings.apiConnections.openZaakApi.baseUrl | string | `""` |  |
 | settings.apiKeys | list | `[]` |  |
+| settings.applicationInsights.connectionString | string | `""` | Application Insights connection string; when set, the migration metrics and traces are exported to Azure Monitor |
 | settings.aspnetcore.environment | string | `""` |  |
 | settings.aspnetcore.forwardedHeadersEnabled | bool | `true` |  |
 | settings.aspnetcore.httpPorts | string | `""` |  |

@@ -26,11 +26,16 @@ public class StartMigrationService(
     MigrationWorkerState workerState,
     IOptions<MigrationOptions> migrationOptions) : IStartMigrationService
 {
-    private static readonly Meter Meter = new("Datamigratie.Server");
+    private static readonly ActivitySource ActivitySource = MigrationTelemetry.ActivitySource;
+    private static readonly Meter Meter = MigrationTelemetry.Meter;
 
     // Duration of a full migration run (all zaken for one zaaktype)
     private static readonly Histogram<double> MigrationDurationHistogram =
         Meter.CreateHistogram<double>("migration.duration", "ms", "Duration of a full migration run");
+
+    // Duration of saving the progress of a migration after each zaak; one writer saves for all parallel zaken
+    private static readonly Histogram<double> ProgressSaveDurationHistogram =
+        Meter.CreateHistogram<double>("migration.progress.save.duration", "ms", "Duration of saving the migration progress after a zaak");
 
     private readonly MigrationOptions _migrationOptions = migrationOptions.Value;
 
@@ -40,14 +45,27 @@ public class StartMigrationService(
 
         workerState.MigrationId = migration.Id;
 
-        List<DetZaakMinimal> closedZaken = [.. await migrationQueueItem.ZakenSelector.SelectZakenAsync(migrationQueueItem.DetZaaktypeId, stoppingToken)];
+        var concurrencyLimit = Math.Max(1, _migrationOptions.ZaakConcurrencyLimit);
+
+        // One trace per run; every zaak gets its own trace with the same migration.id (see MigrateZaakService)
+        using var activity = ActivitySource.StartActivity("Migration");
+        activity?.SetTag("migration.id", migration.Id);
+        activity?.SetTag("migration.zaaktype", migrationQueueItem.DetZaaktypeId);
+        activity?.SetTag("migration.concurrency", concurrencyLimit);
+
+        List<DetZaakMinimal> closedZaken;
+        using (var selectActivity = ActivitySource.StartActivity("SelectZaken"))
+        {
+            closedZaken = [.. await migrationQueueItem.ZakenSelector.SelectZakenAsync(migrationQueueItem.DetZaaktypeId, stoppingToken)];
+            selectActivity?.SetTag("migration.zaak.count", closedZaken.Count);
+        }
 
         await UpdateMigrationTotalRecordsAsync(migration, closedZaken.Count, stoppingToken);
 
         var migrationSw = Stopwatch.StartNew();
         try
         {
-            await ExecuteMigration(migration, closedZaken, migrationQueueItem, stoppingToken);
+            await ExecuteMigration(migration, closedZaken, migrationQueueItem, concurrencyLimit, stoppingToken);
             migrationSw.Stop();
             MigrationDurationHistogram.Record(migrationSw.Elapsed.TotalMilliseconds);
             await CompleteMigrationAsync(migration);
@@ -59,12 +77,18 @@ public class StartMigrationService(
 
             await UpdateMigrationStatusAsync(migration, MigrationStatus.Cancelled);
         }
+        finally
+        {
+            activity?.SetTag("migration.status", migration.Status.ToString());
+            activity?.SetTag("migration.total", migration.TotalRecords);
+            activity?.SetTag("migration.succeeded", migration.SuccessfulRecords);
+            activity?.SetTag("migration.failed", migration.FailedRecords);
+        }
     }
-    private async Task ExecuteMigration(Data.Entities.Migration migration, List<DetZaakMinimal> zaken, MigrationQueueItem queueItem, CancellationToken ct)
+    private async Task ExecuteMigration(Data.Entities.Migration migration, List<DetZaakMinimal> zaken, MigrationQueueItem queueItem, int concurrencyLimit, CancellationToken ct)
     {
-        var concurrencyLimit = Math.Max(1, _migrationOptions.ZaakConcurrencyLimit);
-
         var channel = Channel.CreateUnbounded<MigrationRecord>();
+        var run = new MigrationRun(migration.Id, concurrencyLimit);
 
         var sw = Stopwatch.StartNew();
 
@@ -81,7 +105,9 @@ public class StartMigrationService(
                     migration.FailedRecords++;
                 migration.LastUpdated = DateTime.UtcNow;
                 // don't use the cancellationtoken here, otherwise we might not register this attempt in the database if the whole migration fails!
+                var saveStart = Stopwatch.GetTimestamp();
                 await ReportProgressAsync(CancellationToken.None);
+                ProgressSaveDurationHistogram.Record(Stopwatch.GetElapsedTime(saveStart).TotalMilliseconds);
             }
         }, ct);
 
@@ -95,7 +121,7 @@ public class StartMigrationService(
                 new ParallelOptions { CancellationToken = ctSource.Token, MaxDegreeOfParallelism = concurrencyLimit },
                 async (zaak, parallelCt) =>
                 {
-                    var result = await migrateZaakService.MigrateZaak(zaak.FunctioneleIdentificatie, queueItem.Versies, parallelCt);
+                    var result = await migrateZaakService.MigrateZaak(zaak.FunctioneleIdentificatie, queueItem.Versies, run, parallelCt);
                     LogMigrationResult(zaak.FunctioneleIdentificatie, result);
                     var record = CreateMigrationRecord(migration.Id, zaak.FunctioneleIdentificatie, result);
                     // don't use the cancellationtoken here, otherwise we might not register this attempt in the database if the whole migration fails!

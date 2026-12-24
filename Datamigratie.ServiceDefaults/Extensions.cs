@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Builder;
+﻿using Azure.Monitor.OpenTelemetry.Exporter;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -7,6 +8,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.ServiceDiscovery;
 using OpenTelemetry;
 using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 
 namespace Microsoft.Extensions.Hosting;
@@ -18,6 +20,21 @@ public static class Extensions
 {
     private const string HealthEndpointPath = "/health";
     private const string AlivenessEndpointPath = "/alive";
+    private const string DatamigratieMeterName = "Datamigratie.Server";
+
+    // Retries, timeouts and circuit breaker events of the resilience handlers on the http clients
+    private const string PollyMeterName = "Polly";
+
+    // The metrics exported to Application Insights: our own, the http client calls (duration per host and status code,
+    // time waiting for a connection), the resilience events and the runtime (cpu, memory, gc, thread pool)
+    private static readonly HashSet<string> ApplicationInsightsMeterNames =
+    [
+        DatamigratieMeterName,
+        PollyMeterName,
+        "System.Net.Http",
+        "System.Runtime",
+        "OpenTelemetry.Instrumentation.Runtime",
+    ];
 
     public static TBuilder AddServiceDefaults<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder
     {
@@ -68,12 +85,24 @@ public static class Extensions
         });
 
         builder.Services.AddOpenTelemetry()
+            .ConfigureResource(resource =>
+            {
+                // Aspire sets OTEL_SERVICE_NAME locally; elsewhere name the service ourselves, so App Insights
+                // shows it as the cloud role instead of unknown_service (the instance id tells the pods apart)
+                if (string.IsNullOrWhiteSpace(builder.Configuration["OTEL_SERVICE_NAME"]))
+                {
+                    resource.AddService(builder.Environment.ApplicationName);
+                }
+
+                resource.AddAttributes([new("deployment.environment.name", builder.Environment.EnvironmentName)]);
+            })
             .WithMetrics(metrics =>
             {
                 metrics.AddAspNetCoreInstrumentation()
                     .AddHttpClientInstrumentation()
                     .AddRuntimeInstrumentation()
-                    .AddMeter("Datamigratie.Server");
+                    .AddMeter(PollyMeterName)
+                    .AddMeter(DatamigratieMeterName);
             })
             .WithTracing(tracing =>
             {
@@ -103,12 +132,19 @@ public static class Extensions
             builder.Services.AddOpenTelemetry().UseOtlpExporter();
         }
 
-        // Uncomment the following lines to enable the Azure Monitor exporter (requires the Azure.Monitor.OpenTelemetry.AspNetCore package)
-        //if (!string.IsNullOrEmpty(builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"]))
-        //{
-        //    builder.Services.AddOpenTelemetry()
-        //       .UseAzureMonitor();
-        //}
+        var applicationInsightsConnectionString = builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"];
+
+        if (!string.IsNullOrWhiteSpace(applicationInsightsConnectionString))
+        {
+            // Traces and the metrics needed for performance research go to Application Insights.
+            // Logs and the remaining metrics (ASP.NET Core, Kestrel, DNS) are left out to keep ingestion, and so the costs, small.
+            builder.Services.AddOpenTelemetry()
+                .WithMetrics(metrics => metrics
+                    .AddView(instrument => ApplicationInsightsMeterNames.Contains(instrument.Meter.Name) ? null : MetricStreamConfiguration.Drop)
+                    .AddAzureMonitorMetricExporter(options => options.ConnectionString = applicationInsightsConnectionString))
+                .WithTracing(tracing => tracing
+                    .AddAzureMonitorTraceExporter(options => options.ConnectionString = applicationInsightsConnectionString));
+        }
 
         return builder;
     }

@@ -91,12 +91,90 @@ These estimates underscore the need for parallelisation and robust error handlin
 
 # OpenTelemetry Metrics Added
 
-Custom metrics and traces were added to the `Datamigratie.Server` meter/activity source to enable performance monitoring via the Aspire dashboard (and future Azure Monitor integration).
+Custom metrics and traces were added to the `Datamigratie.Server` meter/activity source (`MigrationTelemetry`) to research the performance of a migration, locally in the Aspire dashboard and on environments we can't access in Application Insights.
 
 ## Metrics
 
-| Metric name                             | Type      | Unit       | Tags                                       | Description                                                   |
-| --------------------------------------- | --------- | ---------- | ------------------------------------------ | ------------------------------------------------------------- |
+| Metric name                             | Type          | Unit       | Tags                                              | Description                                                        |
+| --------------------------------------- | ------------- | ---------- | ------------------------------------------------- | ------------------------------------------------------------------ |
+| `migration.duration`                    | Histogram     | ms         | —                                                 | Duration of a full migration run (all zaken for one zaaktype)      |
+| `migration.zaak.duration`               | Histogram     | ms         | `result` = `succeeded` \| `failed`, `migration.id` | End-to-end duration of migrating a single zaak                     |
+| `migration.progress.save.duration`      | Histogram     | ms         | —                                                 | Saving the migration progress after each zaak (single writer)      |
+| `migration.zaak.document.count`         | Histogram     | {document} | `has_documents`                                   | Number of documents per zaak                                       |
+| `migration.zaak.document.version.count` | Histogram     | {version}  | `has_documents`                                   | Total number of document versions per zaak                         |
+| `migration.document.bytes`              | Histogram     | By         | —                                                 | Size of a migrated document version                                |
+| `migration.document.bytes.transferred`  | Counter       | By         | —                                                 | Total size of the migrated document versions (rate = throughput)   |
+
+Besides our own meter, Application Insights also receives the http client metrics (`System.Net.Http`: duration per host and status code, time waiting for a connection), the resilience events (`Polly`: retries, timeouts, circuit breaker) and the runtime metrics (`System.Runtime`: cpu, memory, gc, thread pool).
+
+## Traces (activity spans)
+
+Every migration run is one trace (`Migration`); every zaak is its own trace (`MigrateZaak`) with the `migration.id` of its run. One trace with all zaken would be too big to view.
+
+| Span name                 | Scope       | Tags set                                                                                                                                                                       |
+| ------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Migration`               | Per run     | `migration.id`, `migration.zaaktype`, `migration.concurrency`, `migration.status`, `migration.total`, `migration.succeeded`, `migration.failed`                                |
+| `SelectZaken`             | Per run     | `migration.zaak.count`                                                                                                                                                         |
+| `MigrateZaak`             | Per zaak    | `zaak.identificatie`, `migration.id`, `migration.concurrency`, `zaak.result`, `zaak.duration_ms`, `zaak.document.count`, `zaak.document.version.count`, `zaak.besluit.count` |
+| `FetchZaakFromDet`        | Per zaak    | —                                                                                                                                                                              |
+| `DeleteExistingZaak`      | Per re-run  | —                                                                                                                                                                              |
+| `CreateZaak`              | Per zaak    | —                                                                                                                                                                              |
+| `MigrateResultaat`        | Per zaak    | —                                                                                                                                                                              |
+| `MigrateStatus`           | Per zaak    | —                                                                                                                                                                              |
+| `UploadZaakgegevensPdf`   | Per zaak    | —                                                                                                                                                                              |
+| `GenerateZaakgegevensPdf` | Per zaak    | —                                                                                                                                                                              |
+| `MigrateDocuments`        | Per zaak    | `zaak.document_count`                                                                                                                                                          |
+| `MigrateDocumentVersion`  | Per version | `document.version`, `document.bytes`                                                                                                                                           |
+| `MigrateBesluiten`        | Per zaak    | —                                                                                                                                                                              |
+| `MigrateRollen`           | Per zaak    | —                                                                                                                                                                              |
+| `SetZaakGemigreerd`       | Per zaak    | —                                                                                                                                                                              |
+
+Every http call to DET and OpenZaak is a span as well, including each retry attempt.
+
+## Application Insights queries
+
+Set `settings.applicationInsights.connectionString` in the helm chart to export to Application Insights. Run these in the Logs of the Application Insights resource.
+
+Zaken per run: count, failures and duration:
+
+```kusto
+dependencies
+| where name == "MigrateZaak"
+| extend migrationId = tostring(customDimensions["migration.id"]), concurrency = tostring(customDimensions["migration.concurrency"])
+| summarize zaken = count(), failed = countif(success == false), avg_ms = avg(duration), p95_ms = percentile(duration, 95),
+            started = min(timestamp), ended = max(timestamp) by migrationId, concurrency
+| extend zaken_per_minute = zaken / ((ended - started) / 1m)
+```
+
+Where the time goes, per step:
+
+```kusto
+dependencies
+| where name in ("FetchZaakFromDet", "DeleteExistingZaak", "CreateZaak", "MigrateResultaat", "MigrateStatus", "UploadZaakgegevensPdf",
+                 "MigrateDocuments", "MigrateDocumentVersion", "MigrateBesluiten", "MigrateRollen", "SetZaakGemigreerd")
+| summarize count(), total_s = sum(duration) / 1000, avg_ms = avg(duration), p95_ms = percentile(duration, 95) by name
+| order by total_s desc
+```
+
+Document throughput (MB/s per document version, large vs. small):
+
+```kusto
+dependencies
+| where name == "MigrateDocumentVersion"
+| extend mb = todouble(customDimensions["document.bytes"]) / 1e6
+| summarize count(), avg_mb = avg(mb), mb_per_s = sum(mb) / (sum(duration) / 1000) by size = case(mb < 1, "< 1 MB", mb < 10, "1-10 MB", "> 10 MB")
+```
+
+Slowest calls per host and retries:
+
+```kusto
+dependencies
+| where type == "Http"
+| summarize count(), failed = countif(success == false), avg_ms = avg(duration), p95_ms = percentile(duration, 95) by target, resultCode
+| order by count_ desc
+```
+
+--------------------------------------- | --------- | ---------- | ------------------------------------------ | ------------------------------------------------------------- |
 | `migration.duration`                    | Histogram | ms         | —                                          | Duration of a full migration run (all zaken for one zaaktype) |
 | `migration.zaak.duration`               | Histogram | ms         | `result` = `succeeded` \| `failed`         | End-to-end duration of migrating a single zaak                |
 | `migration.zaak.document.count`         | Histogram | {document} | —                                          | Number of documents per zaak                                  |

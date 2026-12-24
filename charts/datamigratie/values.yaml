@@ -159,6 +159,10 @@ settings:
     zaakConcurrencyLimit: 1
     requestTimeoutSeconds: 30
 
+  applicationInsights:
+    # -- Application Insights connection string; when set, the migration metrics and traces are exported to Azure Monitor
+    connectionString: ""
+
 postgresql:
   enabled: false
   auth:
