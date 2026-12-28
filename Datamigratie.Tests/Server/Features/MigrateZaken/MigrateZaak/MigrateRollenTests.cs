@@ -94,6 +94,7 @@ public class MigrateRollenTests
         {
             SelectielijstJaar = 2020,
             OzZaaktypeVersieId = Guid.Empty,
+            ZaakGeautoriseerdEigenschapUrl = new Uri("https://openzaak.example.com/catalogi/api/v1/eigenschappen/zaak-geautoriseerd"),
             Grondslag = new()
             {
                 ProcestypeNummer = 6,

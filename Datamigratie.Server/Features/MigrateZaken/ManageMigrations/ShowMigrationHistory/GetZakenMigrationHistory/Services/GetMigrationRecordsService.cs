@@ -26,6 +26,8 @@ public class GetMigrationRecordsService(DatamigratieDbContext context) : IGetMig
                 ErrorDetails = r.ErrorDetails,
                 StatusCode = r.StatusCode,
                 SelectielijstJaar = r.SelectielijstJaar,
+                GeautoriseerdVoorMedewerkers = r.GeautoriseerdVoorMedewerkers,
+                GeautoriseerdeMedewerkers = r.GeautoriseerdeMedewerkers ?? new List<string>(),
                 ProcessedAt = r.ProcessedAt
             })
             .ToListAsync();

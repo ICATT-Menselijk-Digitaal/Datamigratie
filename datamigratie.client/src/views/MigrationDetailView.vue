@@ -81,6 +81,30 @@
       </table>
     </section>
 
+    <section v-if="geautoriseerdeRecords.length > 0" class="records-section">
+      <h2>Zaakspecifiek geautoriseerde zaken ({{ geautoriseerdeRecords.length }})</h2>
+      <p>
+        Deze zaken hebben in de e-Suite zaakspecifieke autorisatie en hebben in OpenZaak de
+        zaakeigenschap ZAAK_GEAUTORISEERD gekregen. Autorisaties per medewerker worden niet
+        gemigreerd; richt deze zelf in aan de hand van deze lijst.
+      </p>
+
+      <table>
+        <thead>
+          <tr>
+            <th>OpenZaak Zaaknummer</th>
+            <th>e-Suite gebruikersnamen</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="record in geautoriseerdeRecords" :key="record.id">
+            <td>{{ record.ozZaaknummer || "-" }}</td>
+            <td>{{ record.geautoriseerdeMedewerkers.join(", ") || "-" }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
     <p v-if="failedRecords.length === 0 && successfulRecords.length === 0">
       Geen records gevonden voor deze migratie.
     </p>
@@ -111,6 +135,9 @@ const records = ref<Array<MigrationRecordItem & { expand?: boolean }>>([]);
 
 const failedRecords = computed(() => records.value.filter((r) => !r.isSuccessful));
 const successfulRecords = computed(() => records.value.filter((r) => r.isSuccessful));
+const geautoriseerdeRecords = computed(() =>
+  successfulRecords.value.filter((r) => r.geautoriseerdVoorMedewerkers)
+);
 
 const fetchMigrationRecords = async () => {
   loading.value = true;

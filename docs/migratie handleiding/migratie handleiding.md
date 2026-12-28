@@ -51,6 +51,20 @@ Onderdeel van de configuratie per zaaktype zijn:
   - Alle velden die gemigreerd moeten worden maar geen passende plek hebben in OZ.
   - Alle velden die niet optimaal gemigreerd worden. Enkele waardes zijn ingekort tijdens de migratie vanwege lengtebeperkingen van OZ. In de PDF zijn deze waardes volledig terug te vinden.
 
+### Zaakspecifieke autorisatie
+
+In de e-Suite kunnen zaken zaakspecifiek geautoriseerd zijn: alleen bepaalde medewerkers mogen de zaak zien (`geautoriseerdVoorMedewerkers` = ja). Deze autorisatie wordt niet per medewerker gemigreerd (er gaat niets naar PABC of Keycloak). In plaats daarvan:
+
+- **Zaakeigenschap:** zaken die in de e-Suite zaakspecifiek geautoriseerd zijn krijgen bij migratie in OpenZaak de zaakeigenschap `ZAAK_GEAUTORISEERD`. Zaken waarvoor de e-Suite dit niet aangeeft krijgen de eigenschap niet, ook niet als er wel medewerkers bij staan. Wordt een zaak opnieuw gemigreerd, dan bestaat de eigenschap daarna nog steeds maar één keer op de zaak. Lukt het aanmaken van de eigenschap niet, dan mislukt de zaak en wordt deze opgeruimd zoals bij andere onderdelen.
+- **Lijst:** op de migratiedetailpagina staat per migratie de lijst "Zaakspecifiek geautoriseerde zaken", met per succesvol gemigreerde zaak het OpenZaak-zaaknummer en de e-Suite gebruikersnamen. Een zaak staat ook in de lijst als de e-Suite geen gebruikersnamen kent. Functioneel beheer kan aan de hand van deze lijst de rechten per zaak inrichten, via de ZAC-interface of via rollen in OpenZaak.
+
+**Let op:**
+
+- Het OpenZaak-zaaktype moet de zaakeigenschap `ZAAK_GEAUTORISEERD` hebben _voordat_ dat zaaktype wordt gemigreerd. Ontbreekt de eigenschap bij een van de versies van het zaaktype, dan kan de migratie niet worden gestart en toont de DMT een melding.
+- In ZAC zijn deze zaken na migratie alleen zichtbaar voor medewerkers met de PABC-applicatierol `zaakspecifiek_geautoriseerd`. Geef deze rol aan minimaal één functioneel beheerder, anders ziet niemand deze zaken. Documenten erven in ZAC de vertrouwelijkheidaanduiding van de zaak; in OpenZaak zelf verandert er niets aan de toegang.
+- Documenten met een eigen autorisatie (vlag op het document) worden hierin niet meegenomen.
+- Meer informatie over de ZAC-kant staat in de [ZAC-handleidingen](https://github.com/infonl/dimpact-zaakafhandelcomponent/wiki/Handleidingen).
+
 ## Migreren
 
 Op het moment dat voor alle onderdelen van een zaaktype een mapping is opgeslagen verschijnt de knop **"Migreren"**. Zonder dat de onderdelen van de **Algemene** configuratie volledig zijn ingevuld kan er _geen_ migratie worden gestart. Nadat een migratie is gestart verschijnt bovenin het scherm een melding dat er een migratie actief is. Tijdens een migratierun wordt geen tussentijdse informatie weergegeven over het aantal zaken dat al is verwerkt. Wanneer een migratie is afgerond verdwijnt de melding en wordt de migratie onderaan de zaaktypepagina weergegeven in de tabel met migratiegeschiedenis. Door op de regel van de migratie te klikken wordt de migratiedetailpagina geopend. Hier staat de migratie-informatie op zaakniveau: welke zaken zijn gefaald (en waarom), welke zaken zijn geslaagd en met welk selectielijstjaar (zaaktypeversie) elke zaak is gemigreerd. De foutdetails worden opgeslagen tot een maximum van 10.000 tekens; langere foutmeldingen worden afgekapt.

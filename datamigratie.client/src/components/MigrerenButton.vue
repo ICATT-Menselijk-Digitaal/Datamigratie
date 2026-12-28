@@ -8,7 +8,7 @@
         Kies hieronder welke zaken van het e-Suite zaaktype "{{ zaaktypeNaam }}" je wilt migreren.
       </p>
 
-      <fieldset>
+      <fieldset @change="errorMessage = ''">
         <legend class="visually-hidden">Welke zaken wil je migreren?</legend>
         <label class="radio-option">
           <input type="radio" name="optie" value="partial" v-model="selectedOption" />
@@ -35,11 +35,12 @@
             autocomplete="off"
             @input="errorMessage = ''"
           />
-          <p v-if="errorMessage" class="error-message" role="alert">
-            <span aria-hidden="true">⚠ </span>{{ errorMessage }}
-          </p>
         </div>
       </fieldset>
+
+      <p v-if="errorMessage" class="error-message" role="alert">
+        <span aria-hidden="true">⚠ </span>{{ errorMessage }}
+      </p>
 
       <menu class="reset">
         <li>
@@ -108,12 +109,8 @@ const onSubmit = async () => {
       toast.add({ text: `Migratie gestart voor zaak '${trimmed}'.`, type: "confirm" });
     }
   } catch (err: unknown) {
-    if (selectedOption.value === "single") {
-      errorMessage.value =
-        err instanceof Error ? err.message : "Er is een onbekende fout opgetreden.";
-    } else {
-      toast.add({ text: `Fout bij starten van de migratie - ${err}`, type: "error" });
-    }
+    errorMessage.value =
+      err instanceof Error ? err.message : "Er is een onbekende fout opgetreden.";
   } finally {
     isLoading.value = false;
   }

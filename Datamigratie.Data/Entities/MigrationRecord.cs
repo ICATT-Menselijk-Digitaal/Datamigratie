@@ -41,6 +41,16 @@ public class MigrationRecord
     /// The OZ zaaktype version the zaak was migrated with. Null when the zaak failed before a version was chosen.
     /// </summary>
     public Guid? OzZaaktypeVersieId { get; set; }
+
+    /// <summary>
+    /// Whether the zaak has zaakspecifieke autorisatie in the e-Suite; such zaken got the zaakeigenschap ZAAK_GEAUTORISEERD in OZ.
+    /// </summary>
+    public bool GeautoriseerdVoorMedewerkers { get; set; }
+
+    /// <summary>
+    /// The e-Suite usernames authorised for the zaak, as they were at migration. Only filled when <see cref="GeautoriseerdVoorMedewerkers"/> is set; empty when the e-Suite has none.
+    /// </summary>
+    public List<string>? GeautoriseerdeMedewerkers { get; set; }
     
     [Required]
     public DateTime ProcessedAt { get; set; } = DateTime.UtcNow;

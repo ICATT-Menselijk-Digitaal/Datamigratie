@@ -112,6 +112,10 @@ export type MigrationRecordItem = {
   statusCode?: number;
   /** The selectielijst year of the zaaktype version the zaak was migrated with; empty when no version was chosen */
   selectielijstJaar?: number;
+  /** The zaak has zaakspecifieke autorisatie in the e-Suite and got the zaakeigenschap ZAAK_GEAUTORISEERD */
+  geautoriseerdVoorMedewerkers: boolean;
+  /** The e-Suite usernames authorised for the zaak; empty when there are none */
+  geautoriseerdeMedewerkers: string[];
   processedAt: string;
 };
 
