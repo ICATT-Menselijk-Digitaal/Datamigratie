@@ -1,8 +1,11 @@
-﻿using Datamigratie.Common.Config;
+﻿using System.Collections.Concurrent;
+using System.Diagnostics;
+using Datamigratie.Common.Config;
 using Datamigratie.Common.Services.Det;
 using Datamigratie.Common.Services.Det.Models;
 using Datamigratie.Common.Services.OpenZaak;
 using Datamigratie.Common.Services.OpenZaak.Models;
+using Datamigratie.Server.Features.MigrateZaken;
 using Datamigratie.Server.Features.MigrateZaken.MigrateZaak;
 using Datamigratie.Server.Features.MigrateZaken.MigrateZaak.Models;
 using Datamigratie.Server.Features.MigrateZaken.MigrateZaak.Pdf;
@@ -578,6 +581,32 @@ public class MigrateRollenTests
 
         clientMock.Verify(c => c.CreateRol(It.IsAny<OzCreateRolRequest>(), It.IsAny<CancellationToken>()),
             Times.Never);
+    }
+
+    [Fact]
+    public async Task MigrateZaak_WhenStepThrows_MarksStepSpanAsFailed()
+    {
+        var spans = new ConcurrentBag<Activity>();
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == MigrationTelemetry.Name,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+            ActivityStopped = spans.Add
+        };
+        ActivitySource.AddActivityListener(listener);
+
+        var clientMock = CreateOpenZaakClientMock();
+        clientMock.Setup(c => c.CreateRol(It.IsAny<OzCreateRolRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("rol failed"));
+        var service = CreateService(clientMock);
+
+        await service.MigrateZaak("zaak-step-failure", CreateMapping());
+
+        // other tests run in parallel, so only look at the spans in the trace of this zaak
+        var zaakSpan = spans.Single(s => Equals(s.GetTagItem("zaak.identificatie"), "zaak-step-failure"));
+        var stepSpans = spans.Where(s => s.TraceId == zaakSpan.TraceId).ToList();
+        Assert.Equal(ActivityStatusCode.Error, stepSpans.Single(s => s.OperationName == "MigrateRollen").Status);
+        Assert.Equal(ActivityStatusCode.Unset, stepSpans.Single(s => s.OperationName == "CreateZaak").Status);
     }
 
     private static DetPersoon CreateDetPersoon(string? bsn = null) =>

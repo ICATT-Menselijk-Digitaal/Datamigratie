@@ -3,6 +3,7 @@
 ## Unreleased
 
 - [Selectielijst / Grondslag](https://dimpact.atlassian.net/browse/DATA-247)
+- [OpenTelemetry metrics naar Application Insights](https://dimpact.atlassian.net/browse/DATA-249)
 - [Mark zaken with zaakspecifieke autorisatie (zaakeigenschap `ZAAK_GEAUTORISEERD`) and show a list of the authorized employees per migration](https://github.com/ICATT-Menselijk-Digitaal/Datamigratie/issues/246)
 
 ### Let op: zaakeigenschap ZAAK_GEAUTORISEERD
