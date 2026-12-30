@@ -13,4 +13,29 @@ public static class MigrationTelemetry
 
     public static readonly ActivitySource ActivitySource = new(Name);
     public static readonly Meter Meter = new(Name);
+
+    /// <summary>
+    /// Runs a step of a migration in its own span, which is marked as failed when the step throws.
+    /// </summary>
+    public static async Task<T> TraceStepAsync<T>(string name, Func<Task<T>> step)
+    {
+        using var activity = ActivitySource.StartActivity(name);
+        try
+        {
+            return await step();
+        }
+        catch (Exception ex)
+        {
+            activity?.SetStatus(ActivityStatusCode.Error, ex.Message);
+            throw;
+        }
+    }
+
+    /// <inheritdoc cref="TraceStepAsync{T}"/>
+    public static Task TraceStepAsync(string name, Func<Task> step) =>
+        TraceStepAsync(name, async () =>
+        {
+            await step();
+            return true;
+        });
 }

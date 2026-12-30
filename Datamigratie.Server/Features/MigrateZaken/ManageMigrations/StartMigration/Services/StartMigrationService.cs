@@ -53,12 +53,12 @@ public class StartMigrationService(
         activity?.SetTag("migration.zaaktype", migrationQueueItem.DetZaaktypeId);
         activity?.SetTag("migration.concurrency", concurrencyLimit);
 
-        List<DetZaakMinimal> closedZaken;
-        using (var selectActivity = ActivitySource.StartActivity("SelectZaken"))
+        var closedZaken = await MigrationTelemetry.TraceStepAsync("SelectZaken", async () =>
         {
-            closedZaken = [.. await migrationQueueItem.ZakenSelector.SelectZakenAsync(migrationQueueItem.DetZaaktypeId, stoppingToken)];
-            selectActivity?.SetTag("migration.zaak.count", closedZaken.Count);
-        }
+            List<DetZaakMinimal> selected = [.. await migrationQueueItem.ZakenSelector.SelectZakenAsync(migrationQueueItem.DetZaaktypeId, stoppingToken)];
+            Activity.Current?.SetTag("migration.zaak.count", selected.Count);
+            return selected;
+        });
 
         await UpdateMigrationTotalRecordsAsync(migration, closedZaken.Count, stoppingToken);
 
@@ -172,6 +172,8 @@ public class StartMigrationService(
                 OzZaaknummer = result.Zaaknummer,
                 SelectielijstJaar = result.SelectielijstJaar,
                 OzZaaktypeVersieId = result.OzZaaktypeVersieId,
+                GeautoriseerdVoorMedewerkers = result.GeautoriseerdVoorMedewerkers,
+                GeautoriseerdeMedewerkers = result.GeautoriseerdVoorMedewerkers ? [.. result.GeautoriseerdeMedewerkers] : null,
                 ProcessedAt = DateTime.UtcNow
             }
             : new MigrationRecord

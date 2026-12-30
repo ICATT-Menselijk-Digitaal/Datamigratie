@@ -111,25 +111,26 @@ Besides our own meter, Application Insights also receives the http client metric
 
 Every migration run is one trace (`Migration`); every zaak is its own trace (`MigrateZaak`) with the `migration.id` of its run. One trace with all zaken would be too big to view.
 
-| Span name                 | Scope       | Tags set                                                                                                                                                                       |
-| ------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `Migration`               | Per run     | `migration.id`, `migration.zaaktype`, `migration.concurrency`, `migration.status`, `migration.total`, `migration.succeeded`, `migration.failed`                                |
-| `SelectZaken`             | Per run     | `migration.zaak.count`                                                                                                                                                         |
-| `MigrateZaak`             | Per zaak    | `zaak.identificatie`, `migration.id`, `migration.concurrency`, `zaak.result`, `zaak.duration_ms`, `zaak.document.count`, `zaak.document.version.count`, `zaak.besluit.count` |
-| `FetchZaakFromDet`        | Per zaak    | —                                                                                                                                                                              |
-| `DeleteExistingZaak`      | Per re-run  | —                                                                                                                                                                              |
-| `CreateZaak`              | Per zaak    | —                                                                                                                                                                              |
-| `MigrateResultaat`        | Per zaak    | —                                                                                                                                                                              |
-| `MigrateStatus`           | Per zaak    | —                                                                                                                                                                              |
-| `UploadZaakgegevensPdf`   | Per zaak    | —                                                                                                                                                                              |
-| `GenerateZaakgegevensPdf` | Per zaak    | —                                                                                                                                                                              |
-| `MigrateDocuments`        | Per zaak    | `zaak.document_count`                                                                                                                                                          |
-| `MigrateDocumentVersion`  | Per version | `document.version`, `document.bytes`                                                                                                                                           |
-| `MigrateBesluiten`        | Per zaak    | —                                                                                                                                                                              |
-| `MigrateRollen`           | Per zaak    | —                                                                                                                                                                              |
-| `SetZaakGemigreerd`       | Per zaak    | —                                                                                                                                                                              |
+| Span name                  | Scope                       | Tags set                                                                                                                                                                     |
+| -------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Migration`                | Per run                     | `migration.id`, `migration.zaaktype`, `migration.concurrency`, `migration.status`, `migration.total`, `migration.succeeded`, `migration.failed`                              |
+| `SelectZaken`              | Per run                     | `migration.zaak.count`                                                                                                                                                       |
+| `MigrateZaak`              | Per zaak                    | `zaak.identificatie`, `migration.id`, `migration.concurrency`, `zaak.result`, `zaak.duration_ms`, `zaak.document.count`, `zaak.document.version.count`, `zaak.besluit.count` |
+| `FetchZaakFromDet`         | Per zaak                    | —                                                                                                                                                                            |
+| `DeleteExistingZaak`       | Per re-run                  | —                                                                                                                                                                            |
+| `CreateZaak`               | Per zaak                    | —                                                                                                                                                                            |
+| `MigrateResultaat`         | Per zaak                    | —                                                                                                                                                                            |
+| `MigrateStatus`            | Per zaak                    | —                                                                                                                                                                            |
+| `UploadZaakgegevensPdf`    | Per zaak                    | —                                                                                                                                                                            |
+| `GenerateZaakgegevensPdf`  | Per zaak                    | —                                                                                                                                                                            |
+| `MigrateDocuments`         | Per zaak                    | `zaak.document_count`                                                                                                                                                        |
+| `MigrateDocumentVersion`   | Per version                 | `document.version`, `document.bytes`                                                                                                                                         |
+| `MigrateBesluiten`         | Per zaak                    | —                                                                                                                                                                            |
+| `MigrateRollen`            | Per zaak                    | —                                                                                                                                                                            |
+| `MigrateZaakGeautoriseerd` | Per zaak with authorisation | —                                                                                                                                                                            |
+| `SetZaakGemigreerd`        | Per zaak                    | —                                                                                                                                                                            |
 
-Every http call to DET and OpenZaak is a span as well, including each retry attempt.
+Every http call to DET and OpenZaak is a span as well, including each retry attempt. A step that throws is marked as failed (`success == false`).
 
 ## Application Insights queries
 
@@ -151,7 +152,8 @@ Where the time goes, per step:
 ```kusto
 dependencies
 | where name in ("FetchZaakFromDet", "DeleteExistingZaak", "CreateZaak", "MigrateResultaat", "MigrateStatus", "UploadZaakgegevensPdf",
-                 "MigrateDocuments", "MigrateDocumentVersion", "MigrateBesluiten", "MigrateRollen", "SetZaakGemigreerd")
+                 "MigrateDocuments", "MigrateDocumentVersion", "MigrateBesluiten", "MigrateRollen", "MigrateZaakGeautoriseerd",
+                 "SetZaakGemigreerd")
 | summarize count(), total_s = sum(duration) / 1000, avg_ms = avg(duration), p95_ms = percentile(duration, 95) by name
 | order by total_s desc
 ```
@@ -173,27 +175,6 @@ dependencies
 | summarize count(), failed = countif(success == false), avg_ms = avg(duration), p95_ms = percentile(duration, 95) by target, resultCode
 | order by count_ desc
 ```
-
---------------------------------------- | --------- | ---------- | ------------------------------------------ | ------------------------------------------------------------- |
-| `migration.duration`                    | Histogram | ms         | —                                          | Duration of a full migration run (all zaken for one zaaktype) |
-| `migration.zaak.duration`               | Histogram | ms         | `result` = `succeeded` \| `failed`         | End-to-end duration of migrating a single zaak                |
-| `migration.zaak.document.count`         | Histogram | {document} | —                                          | Number of documents per zaak                                  |
-| `migration.zaak.document.version.count` | Histogram | {version}  | Total number of document versions per zaak |
-
-## Traces (activity spans)
-
-| Span name                 | Scope    | Tags set                                                                                                                            |
-| ------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `MigrateZaak`             | Per zaak | `zaak.identificatie`, `zaak.result`, `zaak.duration_ms`, `zaak.document.count`, `zaak.document.version.count`, `zaak.besluit.count` |
-| `CreateZaak`              | Per zaak | —                                                                                                                                   |
-| `MigrateResultaat`        | Per zaak | —                                                                                                                                   |
-| `MigrateStatus`           | Per zaak | —                                                                                                                                   |
-| `UploadZaakgegevensPdf`   | Per zaak | —                                                                                                                                   |
-| `GenerateZaakgegevensPdf` | Per zaak | —                                                                                                                                   |
-| `MigrateDocuments`        | Per zaak | `zaak.document_count`                                                                                                               |
-| `MigrateBesluiten`        | Per zaak | —                                                                                                                                   |
-
-The meter and activity source are both named `"Datamigratie.Server"`. The meter is registered in `ServiceDefaults` via `AddMeter("Datamigratie.Server")` alongside the existing ASP.NET Core, HTTP client, and runtime instrumentation.
 
 ---
 

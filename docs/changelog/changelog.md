@@ -4,6 +4,10 @@
 
 - [Selectielijst / Grondslag](https://dimpact.atlassian.net/browse/DATA-247)
 - [OpenTelemetry metrics naar Application Insights](https://dimpact.atlassian.net/browse/DATA-249)
+- [Mark zaken with zaakspecifieke autorisatie (zaakeigenschap `ZAAK_GEAUTORISEERD`) and show a list of the authorized employees per migration](https://github.com/ICATT-Menselijk-Digitaal/Datamigratie/issues/246)
+
+### Let op: zaakeigenschap ZAAK_GEAUTORISEERD
+Het OpenZaak-zaaktype moet de zaakeigenschap `ZAAK_GEAUTORISEERD` hebben voordat het gemigreerd kan worden. Zonder deze eigenschap kan de migratie niet worden gestart. Zie de migratie handleiding.
 
 ### Let op: zaaktypen opnieuw koppelen en mappen
 Zaaktypen worden nu gemapt per versie van het Open Zaak zaaktype, één per selectielijstjaar. De bestaande zaaktypekoppelingen en hun mappings (statussen, resultaten, rollen, documenttypen, besluittypen, PDF-informatieobjecttype, vertrouwelijkheid en publicatieniveau) worden bij de update verwijderd. Koppel en map de zaaktypen na de update opnieuw. De RSIN, de documentstatus mappings en de migratiegeschiedenis blijven bewaard.

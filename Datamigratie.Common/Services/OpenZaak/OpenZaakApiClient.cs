@@ -24,6 +24,8 @@ namespace Datamigratie.Common.Services.OpenZaak
 
         Task<List<OzRoltype>> GetRoltypesForZaaktype(Uri zaaktypeUri);
 
+        Task<List<OzEigenschap>> GetEigenschappenForZaaktype(Uri zaaktypeUri);
+
         Task<OzZaak> CreateZaak(CreateOzZaakRequest request);
 
         Task<OzResultaat> CreateResultaat(CreateOzResultaatRequest request);
@@ -63,6 +65,8 @@ namespace Datamigratie.Common.Services.OpenZaak
         Task UploadBestand(OzDocument document, Stream content, CancellationToken token);
 
         Task CreateRol(OzCreateRolRequest request, CancellationToken token = default);
+
+        Task CreateZaakeigenschap(Guid zaakId, CreateOzZaakeigenschapRequest request, CancellationToken token = default);
     }
 
     public class OpenZaakClient : OzPagedApiClient, IOpenZaakApiClient
@@ -161,6 +165,16 @@ namespace Datamigratie.Common.Services.OpenZaak
             var endpoint = $"catalogi/api/v1/roltypen?zaaktype={Uri.EscapeDataString(zaaktypeUri.ToString())}";
             var pagedRoltypen = await GetAllPagedData<OzRoltype>(endpoint);
             return pagedRoltypen.Results;
+        }
+
+        /// <summary>
+        /// Gets all eigenschappen for a specific zaaktype.
+        /// </summary>
+        public async Task<List<OzEigenschap>> GetEigenschappenForZaaktype(Uri zaaktypeUri)
+        {
+            var endpoint = $"catalogi/api/v1/eigenschappen?zaaktype={Uri.EscapeDataString(zaaktypeUri.ToString())}";
+            var pagedEigenschappen = await GetAllPagedData<OzEigenschap>(endpoint);
+            return pagedEigenschappen.Results;
         }
 
         public async Task<List<OzZaak>> GetZakenByIdentificatie(string zaakNummer)
@@ -448,6 +462,12 @@ namespace Datamigratie.Common.Services.OpenZaak
         public async Task CreateRol(OzCreateRolRequest request, CancellationToken token = default)
         {
             using var response = await _httpClient.PostAsJsonAsync("zaken/api/v1/rollen", request, token);
+            await response.HandleOpenZaakErrorsAsync(token);
+        }
+
+        public async Task CreateZaakeigenschap(Guid zaakId, CreateOzZaakeigenschapRequest request, CancellationToken token = default)
+        {
+            using var response = await _httpClient.PostAsJsonAsync($"zaken/api/v1/zaken/{zaakId}/zaakeigenschappen", request, token);
             await response.HandleOpenZaakErrorsAsync(token);
         }
 

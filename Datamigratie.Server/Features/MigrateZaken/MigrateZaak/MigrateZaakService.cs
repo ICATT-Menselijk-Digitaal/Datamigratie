@@ -67,7 +67,7 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
 
             try
             {
-                detZaak = await FetchZaakFromDetAsync(zaaknummer);
+                detZaak = await MigrationTelemetry.TraceStepAsync("FetchZaakFromDet", () => FetchZaakFromDetAsync(zaaknummer));
             }
             catch (Exception ex)
             {
@@ -100,14 +100,11 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
                         && zaakRequest.Kenmerken != null
                         && zaakRequest.Kenmerken.All(a => existingZaak.Kenmerken.Any(b => a.Kenmerk == b.Kenmerk && a.Bron == b.Bron)))
                     {
-                        await DeleteExistingZaakAndRelatedObjectsAsync(existingZaak, token);
+                        await MigrationTelemetry.TraceStepAsync("DeleteExistingZaak", () => DeleteExistingZaakAndRelatedObjectsAsync(existingZaak, token));
                     }
                 }
 
-                using (ActivitySource.StartActivity("CreateZaak"))
-                {
-                    createdZaak = await _openZaakApiClient.CreateZaak(zaakRequest);
-                }
+                createdZaak = await MigrationTelemetry.TraceStepAsync("CreateZaak", () => _openZaakApiClient.CreateZaak(zaakRequest));
 
                 var resultaatRequest = detZaak.Resultaat == null
                     ? null
@@ -136,16 +133,19 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
                 await ExecuteStatusPlanAsync(statusRequest, token);
 
                 // Generate and upload the zaakgegevens PDF
-                await ExecutePdfPlanAsync(pdfRequest, detZaak, createdZaak, token);
+                await MigrationTelemetry.TraceStepAsync("UploadZaakgegevensPdf", () => ExecutePdfPlanAsync(pdfRequest, detZaak, createdZaak, token));
 
                 // Migrate all documents with their versions
-                await SaveDocumentsAsync(documentRequests, createdZaak, token);
+                await MigrationTelemetry.TraceStepAsync("MigrateDocuments", () => SaveDocumentsAsync(documentRequests, createdZaak, token));
 
                 // Migrate all besluiten for the zaak
-                await SaveBesluitenAsync(besluitRequests, createdZaak, token);
+                await MigrationTelemetry.TraceStepAsync("MigrateBesluiten", () => SaveBesluitenAsync(besluitRequests, createdZaak, token));
 
                 // Migrate rollen (e.g. Behandelaar) to OpenZaak
-                await ExecuteRolPlansAsync(rolRequests, createdZaak, token);
+                await MigrationTelemetry.TraceStepAsync("MigrateRollen", () => ExecuteRolPlansAsync(rolRequests, createdZaak, token));
+
+                // Mark zaken with zaakspecifieke autorisatie so ZAC shields them
+                await ExecuteZaakGeautoriseerdPlanAsync(detZaak, createdZaak, versie, token);
 
             }
             catch (Exception ex)
@@ -155,10 +155,7 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
 
             try
             {
-                using (ActivitySource.StartActivity("SetZaakGemigreerd"))
-                {
-                    await detClient.SetZaakGemigreerd(detZaak.FunctioneleIdentificatie, true);
-                }
+                await MigrationTelemetry.TraceStepAsync("SetZaakGemigreerd", () => detClient.SetZaakGemigreerd(detZaak.FunctioneleIdentificatie, true));
             }
             catch (Exception ex)
             {
@@ -181,7 +178,7 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
             activity?.SetTag("zaak.document.version.count", versionCount);
             activity?.SetTag("zaak.besluit.count", besluitCount);
 
-            return MigrateZaakResult.Success(createdZaak.Identificatie, "De zaak is aangemaakt in het doelsysteem", versie);
+            return MigrateZaakResult.Success(createdZaak.Identificatie, "De zaak is aangemaakt in het doelsysteem", versie, detZaak.GeautoriseerdVoorMedewerkers, detZaak.GeautoriseerdeMedewerkers);
         }
 
         /// <summary>
@@ -370,13 +367,12 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
 
         private async Task ExecutePdfPlanAsync(OzDocument ozDocument, DetZaak detZaak, OzZaak createdZaak, CancellationToken token)
         {
-            using var activity = ActivitySource.StartActivity("UploadZaakgegevensPdf");
-
             using var stream = new MemoryStream();
-            using (ActivitySource.StartActivity("GenerateZaakgegevensPdf"))
+            await MigrationTelemetry.TraceStepAsync("GenerateZaakgegevensPdf", () =>
             {
                 pdfGenerator.GenerateZaakgegevensPdf(detZaak, stream);
-            }
+                return Task.CompletedTask;
+            });
 
             // Create document with the actual PDF size
             ozDocument.Bestandsomvang = stream.Length;
@@ -396,23 +392,34 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
         {
             if (plan == null) return;
 
-            using var activity = ActivitySource.StartActivity("MigrateResultaat");
-            await _openZaakApiClient.CreateResultaat(plan);
+            await MigrationTelemetry.TraceStepAsync("MigrateResultaat", () => _openZaakApiClient.CreateResultaat(plan));
         }
 
         private async Task ExecuteStatusPlanAsync(CreateOzStatusRequest? plan, CancellationToken token)
         {
             if (plan == null) return;
 
-            using var activity = ActivitySource.StartActivity("MigrateStatus");
+            await MigrationTelemetry.TraceStepAsync("MigrateStatus", () => _openZaakApiClient.CreateStatus(plan));
+        }
 
-            await _openZaakApiClient.CreateStatus(plan);
+        private async Task ExecuteZaakGeautoriseerdPlanAsync(DetZaak detZaak, OzZaak createdZaak, ZaaktypeVersieMappers versie, CancellationToken token)
+        {
+            // only the flag decides; a list of usernames without the flag does not mark the zaak
+            if (!detZaak.GeautoriseerdVoorMedewerkers) return;
+
+            await MigrationTelemetry.TraceStepAsync("MigrateZaakGeautoriseerd", () => _openZaakApiClient.CreateZaakeigenschap(
+                OzUrlToGuidConverter.ExtractUuidFromUrl(createdZaak.Url.ToString()),
+                new CreateOzZaakeigenschapRequest
+                {
+                    Zaak = createdZaak.Url,
+                    Eigenschap = versie.ZaakGeautoriseerdEigenschapUrl,
+                    Waarde = ZaakGeautoriseerd.Waarde
+                },
+                token));
         }
 
         private async Task ExecuteRolPlansAsync(IReadOnlyCollection<OzCreateRolRequest> rollen, OzZaak createdZaak, CancellationToken token)
         {
-            using var activity = ActivitySource.StartActivity("MigrateRollen");
-
             List<OzRoltype>? ozRoltypes = null;
             foreach (var rol in rollen)
             {
@@ -440,8 +447,6 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
         /// </summary>
         private async Task SaveBesluitenAsync(IReadOnlyList<CreateOzBesluitRequest> besluitPlans, OzZaak createdZaak, CancellationToken token)
         {
-            using var activity = ActivitySource.StartActivity("MigrateBesluiten");
-
             if (besluitPlans.Count == 0) return;
 
             foreach (var ozBesluitRequest in besluitPlans)
@@ -466,8 +471,7 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
         /// </summary>
         private async Task SaveDocumentsAsync(List<DocumentVersions> documentPlans, OzZaak createdZaak, CancellationToken token)
         {
-            using var activity = ActivitySource.StartActivity("MigrateDocuments");
-            activity?.SetTag("zaak.document_count", documentPlans.Count);
+            Activity.Current?.SetTag("zaak.document_count", documentPlans.Count);
 
             foreach (var documentPlan in documentPlans)
             {
@@ -523,6 +527,7 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
                     }
                     catch (Exception ex)
                     {
+                        versionActivity?.SetStatus(ActivityStatusCode.Error, ex.Message);
                         throw new Exception(
                             $"Migratie onderbroken: versie {i + 1} van document '{versionPlan.Document.Titel}' (bestand: {versionPlan.Document.Bestandsnaam}) kon niet worden gemigreerd",
                             ex);
@@ -533,7 +538,6 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
 
         private async Task<DetZaak> FetchZaakFromDetAsync(string zaaknummer)
         {
-            using var activity = ActivitySource.StartActivity("FetchZaakFromDet");
             logger.LogDebug("Fetching full details for zaak {Zaaknummer} from DET", zaaknummer);
 
             try
@@ -562,8 +566,6 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
         /// </summary>
         private async Task DeleteExistingZaakAndRelatedObjectsAsync(OzZaak zaak, CancellationToken token)
         {
-            using var activity = ActivitySource.StartActivity("DeleteExistingZaak");
-
             var zaakInformatieobjecten = await _openZaakApiClient.GetZaakInformatieobjectenForZaak(zaak.Url);
             var besluiten = await _openZaakApiClient.GetBesluitenForZaak(zaak.Url);
             foreach (var besluit in besluiten)
@@ -611,8 +613,20 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
         /// </summary>
         public Guid? OzZaaktypeVersieId { get; }
 
-        private MigrateZaakResult(bool isSuccess, string zaaknummer, string? message = null, string? details = null, int? statuscode = null, bool circuitOpen = false, ZaaktypeVersieMappers? versie = null)
+        /// <summary>
+        /// Whether the zaak has zaakspecifieke autorisatie in the e-Suite (and so got the zaakeigenschap in OpenZaak).
+        /// </summary>
+        public bool GeautoriseerdVoorMedewerkers { get; }
+
+        /// <summary>
+        /// The e-Suite usernames authorised for the zaak; empty when there are none.
+        /// </summary>
+        public IReadOnlyList<string> GeautoriseerdeMedewerkers { get; }
+
+        private MigrateZaakResult(bool isSuccess, string zaaknummer, string? message = null, string? details = null, int? statuscode = null, bool circuitOpen = false, ZaaktypeVersieMappers? versie = null, bool geautoriseerdVoorMedewerkers = false, IReadOnlyList<string>? geautoriseerdeMedewerkers = null)
         {
+            GeautoriseerdVoorMedewerkers = geautoriseerdVoorMedewerkers;
+            GeautoriseerdeMedewerkers = geautoriseerdeMedewerkers ?? [];
             IsSuccess = isSuccess;
             Zaaknummer = zaaknummer;
             Message = message;
@@ -622,7 +636,7 @@ namespace Datamigratie.Server.Features.MigrateZaken.MigrateZaak
             SelectielijstJaar = versie?.SelectielijstJaar;
             OzZaaktypeVersieId = versie?.OzZaaktypeVersieId;
         }
-        public static MigrateZaakResult Success(string zaaknummer, string messsage, ZaaktypeVersieMappers? versie = null) => new(true, zaaknummer, messsage, versie: versie);
+        public static MigrateZaakResult Success(string zaaknummer, string messsage, ZaaktypeVersieMappers? versie = null, bool geautoriseerdVoorMedewerkers = false, IReadOnlyList<string>? geautoriseerdeMedewerkers = null) => new(true, zaaknummer, messsage, versie: versie, geautoriseerdVoorMedewerkers: geautoriseerdVoorMedewerkers, geautoriseerdeMedewerkers: geautoriseerdeMedewerkers);
         public static MigrateZaakResult Failed(string zaaknummer, string messsage, string details, int? statuscode, bool circuitOpen = false, ZaaktypeVersieMappers? versie = null) => new(false, zaaknummer, messsage, details, statuscode, circuitOpen, versie);
     }
 

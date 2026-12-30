@@ -71,6 +71,7 @@ public class MigrateZaakVersieTests
     {
         SelectielijstJaar = jaar,
         OzZaaktypeVersieId = Guid.NewGuid(),
+        ZaakGeautoriseerdEigenschapUrl = new Uri("https://openzaak.example.com/catalogi/api/v1/eigenschappen/zaak-geautoriseerd"),
         Grondslag = new()
         {
             ProcestypeNummer = 6,
